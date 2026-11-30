@@ -37,6 +37,9 @@ yarn-error.*
 *.tsbuildinfo
 
 example
+/backend
+/services
+/db
 
 # generated native folders
 /ios
