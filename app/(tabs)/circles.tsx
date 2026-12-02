@@ -129,7 +129,7 @@ export default function CirclesScreen() {
 			.toLowerCase()
 			.replace(/[^a-z0-9]+/g, "-")
 			.replace(/(^-|-$)/g, "");
-		const link = `https://prayroom.app{slug}`;
+		const link = `https://prayroom.app/join/${encodeURIComponent(slug)}`;
 		const msg = encodeURIComponent(
 			`🙏 ${userName} invited you to join *${circleName}* on Voxa.\n\nTap to join our low-data live prayer line:\n${link}`
 		);

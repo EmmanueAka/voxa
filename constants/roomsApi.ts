@@ -58,3 +58,29 @@ export async function endServerRoom(roomId: string): Promise<void> {
 		throw new Error('Could not end prayer room on server');
 	}
 }
+export async function fetchRoomAudioToken(
+	roomId: string,
+	identity: string,
+	name: string,
+	canPublish: boolean
+): Promise<{ token: string; url: string }> {
+	const res = await fetch(
+		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/token`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				participant_identity: identity,
+				participant_name: name,
+				can_publish: canPublish,
+			}),
+		}
+	);
+
+	if (!res.ok) {
+		const err = await res.json().catch(() => ({}));
+		throw new Error(err.detail || 'Could not fetch LiveKit audio token');
+	}
+
+	return res.json();
+}

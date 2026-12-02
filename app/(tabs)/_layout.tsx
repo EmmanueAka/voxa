@@ -2,15 +2,19 @@ import { Ionicons } from "@expo/vector-icons";
 import { Tabs, router } from "expo-router";
 import { TouchableOpacity, View } from "react-native";
 
+const tabIconColor = (color: string | number | object | null | undefined) =>
+	typeof color === "string" ? color : "#555f73";
+
 export default function TabLayout() {
 	return (
 		<Tabs
 			screenOptions={{
 				headerShown: false,
-				tabBarActiveTintColor: "#aa352a",
+				tabBarActiveTintColor: "#f46b5b",
 				tabBarInactiveTintColor: "#555f73",
 				tabBarStyle: {
-					backgroundColor: "#ffffff",
+
+					backgroundColor: "#1A2436",
 					borderTopColor: "#e5eeff",
 					height: 66,
 					paddingBottom: 8,
@@ -30,7 +34,7 @@ export default function TabLayout() {
 						<Ionicons
 							name={focused ? "radio" : "radio-outline"}
 							size={22}
-							color={color}
+							color={tabIconColor(color)}
 						/>
 					),
 				}}
@@ -43,7 +47,7 @@ export default function TabLayout() {
 						<Ionicons
 							name={focused ? "people" : "people-outline"}
 							size={22}
-							color={color}
+							color={tabIconColor(color)}
 						/>
 					),
 				}}
@@ -73,7 +77,7 @@ export default function TabLayout() {
 						<Ionicons
 							name={focused ? "calendar" : "calendar-outline"}
 							size={22}
-							color={color}
+							color={tabIconColor(color)}
 						/>
 					),
 				}}
@@ -86,7 +90,7 @@ export default function TabLayout() {
 						<Ionicons
 							name={focused ? "person-circle" : "person-circle-outline"}
 							size={23}
-							color={color}
+							color={tabIconColor(color)}
 						/>
 					),
 				}}

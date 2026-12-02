@@ -20,7 +20,11 @@ import {fetchLiveRooms, incrementRoomListener} from "../../constants/roomsApi";
 
 export default function JoinInviteDeepLinkScreen() {
 	const { slug } = useLocalSearchParams<{ slug: string }>();
-	const cleanSlug = (slug || "morning-mercy-prayers").toString();
+	const cleanSlug = (
+		Array.isArray(slug) ? slug[0] : slug || "morning-mercy-prayers"
+	)
+		.trim()
+		.replace(/^\/+|\/+$/g, "");
 
 	const [loading, setLoading] = useState(true);
 	const [matchedRoom, setMatchedRoom] = useState<CachedPrayerRoom | null>(null);
@@ -46,12 +50,19 @@ export default function JoinInviteDeepLinkScreen() {
 				const found =
 					allRooms.find(
 						(r) =>
-							r.id.toLowerCase().includes(cleanSlug.toLowerCase()) ||
+							r.id.toLowerCase() === cleanSlug.toLowerCase()
+					) ||
+					allRooms.find(
+						(r) =>
 							r.title
 								.toLowerCase()
 								.replace(/[^a-z0-9]+/g, "-")
-								.includes(cleanSlug.toLowerCase())
-					) || null;
+								.replace(/(^-|-$)/g, "") === cleanSlug.toLowerCase()
+					) ||
+					allRooms.find((r) =>
+						r.id.toLowerCase().startsWith(cleanSlug.toLowerCase())
+					) ||
+					null;
 
 				setMatchedRoom(found);
 			} finally {
@@ -65,10 +76,14 @@ export default function JoinInviteDeepLinkScreen() {
 		matchedRoom?.title ||
 		cleanSlug
 			.split("-")
-			.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+			.map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
 			.join(" ");
 
 	const handleJoinNow = () => {
+		if (!matchedRoom) {
+			return;
+		}
+
 		if (!isLoggedIn) {
 			// Guide new user through quick phone entry first
 			router.replace("/(onboarding)/send-verification");
@@ -174,17 +189,28 @@ export default function JoinInviteDeepLinkScreen() {
 						<TouchableOpacity
 							onPress={handleJoinNow}
 							activeOpacity={0.9}
-							className="mt-6 w-full py-4 rounded-full bg-[#f46b5b] flex-row items-center justify-center gap-2 shadow-sm"
+							disabled={!matchedRoom}
+							className={`mt-6 w-full py-4 rounded-full flex-row items-center justify-center gap-2 shadow-sm ${
+								matchedRoom ? "bg-[#f46b5b]" : "bg-[#aab3c2]"
+							}`}
 						>
 							<Ionicons
-								name={isLoggedIn ? "headset" : "arrow-forward"}
+								name={
+									!matchedRoom
+										? "alert-circle"
+										: isLoggedIn
+											? "headset"
+											: "arrow-forward"
+								}
 								size={20}
 								color="#FFFFFF"
 							/>
 							<Text className="text-white font-bold text-[15px]">
-								{isLoggedIn
-									? `Drop In as ${userName}`
-									: "Verify Phone & Join Room"}
+								{!matchedRoom
+									? "Room Not Available"
+									: isLoggedIn
+										? `Drop In as ${userName}`
+										: "Verify Phone & Join Room"}
 							</Text>
 						</TouchableOpacity>
 

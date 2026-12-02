@@ -89,7 +89,7 @@ export default function ScheduleScreen() {
 	};
 
 	const handleShareWatchWhatsApp = async (watch: CachedPrayerRoom) => {
-		const link = "https://prayroom.app" + watch.id;
+		const link = `https://prayroom.app/join/${encodeURIComponent(watch.id)}`;
 		const msg = encodeURIComponent(
 			`⏰ *Prayer Watch Reminder*\n*${watch.title}*\n🕒 ${watch.scheduleLabel || "Upcoming Watch"}\n🙏 Circle: ${watch.circle}\n\nJoin our low-data audio prayer line:\n${link}`
 		);

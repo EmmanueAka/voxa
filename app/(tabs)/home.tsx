@@ -3,7 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
 	ActivityIndicator,
-	Alert,
+	Alert, AppState,
 	Image,
 	Linking,
 	Modal,
@@ -38,6 +38,9 @@ const ACOUSTIC_TAGS = [
 
 export default function HomeRoomsScreen() {
 	const { openCreate } = useLocalSearchParams<{ openCreate?: string }>();
+	const openCreateValue = Array.isArray(openCreate)
+		? openCreate[0]
+		: openCreate;
 	const [rooms, setRooms] = useState<CachedPrayerRoom[]>([]);
 	const [refreshing, setRefreshing] = useState(false);
 	const [creatingRoom, setCreatingRoom] = useState(false);
@@ -79,22 +82,24 @@ export default function HomeRoomsScreen() {
 			setMyCircles(getParsedCircles());
 			syncRoomsFromDb();
 
-			const interval = setInterval(() => {
-				syncRoomsFromDb();
-			}, 5000);
+			const sub = AppState.addEventListener("change", (state) => {
+				if(state === "active"){
+					syncRoomsFromDb();
+				}
+			})
 
-			return () => clearInterval(interval);
+			return () => sub.remove()
 		}, [])
 	);
 
 
 	useEffect(() => {
-		if (openCreate === "1") {
+		if (openCreateValue === "1") {
 			setCreatedRoom(null);
 			setCreateVisible(true);
 			router.setParams({ openCreate: "" });
 		}
-	}, [openCreate]);
+	}, [openCreateValue]);
 
 	const onRefresh = async () => {
 		setRefreshing(true);
@@ -102,7 +107,7 @@ export default function HomeRoomsScreen() {
 		setRefreshing(false);
 	};
 	const activeShareLink = createdRoom
-		? "https://prayroom.app" + createdRoom.id
+		? `https://prayroom.app/join/${encodeURIComponent(createdRoom.id)}`
 		: "";
 
 	const handleOpenCreateModal = () => {
@@ -126,7 +131,7 @@ export default function HomeRoomsScreen() {
 		}
 
 		const firstCircle =
-			myCircles.length > 0 ? myCircles : "Morning Prayer Circle";
+			myCircles.length > 0 ? myCircles[0] : "Morning Prayer Circle";
 
 		setCreatingRoom(true);
 		try {
@@ -199,7 +204,7 @@ export default function HomeRoomsScreen() {
 
 	const isRoomHost = (room: CachedPrayerRoom) => {
 		const cleanUserPhone = userPhone.trim();
-		const cleanHostPhone = userPhone.trim();
+		const cleanHostPhone = (room.hostPhone || "").trim();
 
 		if(cleanUserPhone && cleanHostPhone) {
 			return cleanUserPhone === cleanHostPhone
@@ -210,11 +215,9 @@ export default function HomeRoomsScreen() {
 	const handleEnterRoom = async (room: CachedPrayerRoom) => {
 		const amIHost = isRoomHost(room);
 
-		if(!amIHost){
-			incrementRoomListener(room.id)
+		if (!amIHost) {
+			void incrementRoomListener(room.id);
 		}
-
-		incrementRoomListener(room.id);
 		router.push({
 			pathname: "/room/[id]",
 			params: {

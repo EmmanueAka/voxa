@@ -6,6 +6,10 @@ import { View } from "react-native";
 import { clearUserSession, getUserSession, initDatabase } from "../db/sqlite";
 import { API_BASE_URL } from "../services/authApi";
 import "./global.css";
+import { registerGlobals } from "@livekit/react-native";
+
+
+registerGlobals();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
