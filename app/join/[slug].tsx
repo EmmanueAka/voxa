@@ -144,7 +144,7 @@ export default function JoinInviteDeepLinkScreen() {
 						</Text>
 					</View>
 				) : (
-					<View className="rounded-3xl bg-white p-6 border border-[#dce9ff] shadow-md">
+					<View className="rounded-3xl bg-white p-6 border border-[#dce9ff]">
 						{/* Live Pill */}
 						<View className="self-start flex-row items-center gap-2 px-3 py-1 rounded-full bg-[#f46b5b]/15 mb-4">
 							<View className="w-2 h-2 rounded-full bg-[#f46b5b]" />
@@ -190,7 +190,7 @@ export default function JoinInviteDeepLinkScreen() {
 							onPress={handleJoinNow}
 							activeOpacity={0.9}
 							disabled={!matchedRoom}
-							className={`mt-6 w-full py-4 rounded-full flex-row items-center justify-center gap-2 shadow-sm ${
+							className={`mt-6 w-full py-4 rounded-full flex-row items-center justify-center gap-2 ${
 								matchedRoom ? "bg-[#f46b5b]" : "bg-[#aab3c2]"
 							}`}
 						>

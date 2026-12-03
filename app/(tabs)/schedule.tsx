@@ -26,6 +26,7 @@ import {
 	getUserSession,
 	saveCachedRooms,
 } from "../../db/sqlite";
+import {API_BASE_URL} from "../../services/authApi";
 
 export default function ScheduleScreen() {
 	const [watches, setWatches] = useState<CachedPrayerRoom[]>([]);
@@ -89,7 +90,7 @@ export default function ScheduleScreen() {
 	};
 
 	const handleShareWatchWhatsApp = async (watch: CachedPrayerRoom) => {
-		const link = `https://prayroom.app/join/${encodeURIComponent(watch.id)}`;
+		const link = `${API_BASE_URL}/join/${encodeURIComponent(watch.id)}`;
 		const msg = encodeURIComponent(
 			`⏰ *Prayer Watch Reminder*\n*${watch.title}*\n🕒 ${watch.scheduleLabel || "Upcoming Watch"}\n🙏 Circle: ${watch.circle}\n\nJoin our low-data audio prayer line:\n${link}`
 		);

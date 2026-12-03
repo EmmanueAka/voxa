@@ -21,7 +21,7 @@ import {
 	getParsedCircles,
 	getUserSession,
 } from "../../db/sqlite";
-import { updateUserProfile } from "../../services/authApi";
+import {API_BASE_URL, updateUserProfile} from "../../services/authApi";
 import {fetchLiveRooms} from "../../constants/roomsApi";
 
 
@@ -129,7 +129,7 @@ export default function CirclesScreen() {
 			.toLowerCase()
 			.replace(/[^a-z0-9]+/g, "-")
 			.replace(/(^-|-$)/g, "");
-		const link = `https://prayroom.app/join/${encodeURIComponent(slug)}`;
+		const link = `${API_BASE_URL}/join/${encodeURIComponent(slug)}`;
 		const msg = encodeURIComponent(
 			`🙏 ${userName} invited you to join *${circleName}* on Voxa.\n\nTap to join our low-data live prayer line:\n${link}`
 		);

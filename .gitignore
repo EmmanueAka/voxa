@@ -38,8 +38,6 @@ yarn-error.*
 
 example
 /backend
-/services
-/db
 
 # generated native folders
 /ios

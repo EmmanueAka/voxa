@@ -2,11 +2,13 @@ import { useFonts } from "expo-font";
 import { router, SplashScreen, Stack } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import {View} from "react-native";
 import { clearUserSession, getUserSession, initDatabase } from "../db/sqlite";
 import { API_BASE_URL } from "../services/authApi";
 import "./global.css";
+import { usePathname } from "expo-router";
 import { registerGlobals } from "@livekit/react-native";
+import { StatusBar } from "expo-status-bar";
 
 
 registerGlobals();
@@ -19,11 +21,21 @@ export default function RootLayout() {
     "jakarta-italic": require("../assets/font/PlusJakartaSans-Italic-VariableFont_wght.ttf"),
   });
   const [isReady, setIsReady] = useState(false);
+  const [dbReady, setDbReady] = useState(false)
 
   useEffect(() => {
-    if (!fontsLoaded && !error) return;
+    initDatabase();
+    setDbReady(true)
+  }, []);
+
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (!dbReady || (!fontsLoaded && !error)) return;
 
     const bootSession = async () => {
+
+      const isDeepLink = pathname.startsWith("/join/");
       try {
         initDatabase();
         const session = getUserSession();
@@ -32,8 +44,12 @@ export default function RootLayout() {
         await new Promise((resolve) => setTimeout(resolve, 50));
 
         if (!session) {
-          router.replace("/(onboarding)/welcome");
+          if(!isDeepLink) router.replace("/(onboarding)/welcome");
           return;
+        }
+
+        if(!isDeepLink){
+          router.replace("/(tabs)/home")
         }
 
         if (session.is_verified === 0) {
@@ -52,7 +68,10 @@ export default function RootLayout() {
           return;
         }
 
+        if(!isDeepLink){
         router.replace("/(tabs)/home");
+        }
+
 
         // Silently verify token with FastAPI in the background
         const storedToken =
@@ -72,9 +91,8 @@ export default function RootLayout() {
           await clearUserSession();
           router.replace("/(onboarding)/send-verification");
         }
-      } catch (e) {
-        console.error("Boot session error:", e);
-        router.replace("/(onboarding)/send-verification");
+      } catch (networkErr) {
+        console.error("Boot session error:", networkErr);
       } finally {
         setIsReady(true);
         await SplashScreen.hideAsync().catch(() => {});
@@ -82,10 +100,13 @@ export default function RootLayout() {
     };
 
     bootSession();
-  }, [fontsLoaded, error]);
+  }, [dbReady, fontsLoaded, error]);
+
+  if(!dbReady) return null;
 
   return (
     <View className="flex-1 bg-[#effcf9]">
+      <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }} />
     </View>
   );

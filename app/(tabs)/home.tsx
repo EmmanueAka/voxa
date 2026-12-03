@@ -29,6 +29,7 @@ import {
 	getUserSession,
 	saveCachedRooms,
 } from "../../db/sqlite";
+import {API_BASE_URL} from "../../services/authApi";
 
 const ACOUSTIC_TAGS = [
 	"Open Fellowship",
@@ -68,7 +69,8 @@ export default function HomeRoomsScreen() {
 			const remote = await fetchLiveRooms();
 			setRooms(remote);
 			saveCachedRooms(remote);
-		} catch {
+		} catch(err) {
+			console.log("Error: Connecting to room", err)
 			// Offline fallback already loaded from SQLite
 		}
 	};
@@ -107,7 +109,7 @@ export default function HomeRoomsScreen() {
 		setRefreshing(false);
 	};
 	const activeShareLink = createdRoom
-		? `https://prayroom.app/join/${encodeURIComponent(createdRoom.id)}`
+		? `${API_BASE_URL}/join/${encodeURIComponent(createdRoom.id)}`
 		: "";
 
 	const handleOpenCreateModal = () => {
@@ -169,11 +171,12 @@ export default function HomeRoomsScreen() {
 		);
 		try {
 			await Linking.openURL(`whatsapp://send?text=${msg}`);
-		} catch {
+		} catch(err) {
 			Alert.alert(
 				"WhatsApp Not Installed",
 				"Could not open WhatsApp on this device. Use Copy Room Link instead."
 			);
+			console.log("Error sharing whatsApp Link", err);
 		}
 	};
 

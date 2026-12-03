@@ -33,6 +33,7 @@ import {
 	getUserSession,
 	saveCachedRooms,
 } from "../../db/sqlite";
+import {API_BASE_URL} from "../../services/authApi";
 
 export default function LivePrayerRoomScreen() {
 	const { id, title, host, circle, isHost, hostPhone } = useLocalSearchParams<{
@@ -378,7 +379,7 @@ function SanctuaryStageContent({
 	};
 
 	const handleInviteWhatsApp = async () => {
-		const link = `https://prayroom.app/join/${encodeURIComponent(roomId)}`;
+		const link = `${API_BASE_URL}/join/${encodeURIComponent(roomId)}`;
 		const msg = encodeURIComponent(
 			"🙏 Join our live prayer room now: *" +
 			roomTitle +
