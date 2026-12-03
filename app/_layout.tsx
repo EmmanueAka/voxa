@@ -15,6 +15,8 @@ registerGlobals();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+initDatabase();
+
 export default function RootLayout() {
   const [fontsLoaded, error] = useFonts({
     "jakarta-normal": require("../assets/font/PlusJakartaSans-VariableFont_wght.ttf"),
@@ -48,9 +50,6 @@ export default function RootLayout() {
           return;
         }
 
-        if(!isDeepLink){
-          router.replace("/(tabs)/home")
-        }
 
         if (session.is_verified === 0) {
           router.replace({

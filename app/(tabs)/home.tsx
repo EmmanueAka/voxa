@@ -4,9 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert, AppState,
-	Image,
+	Image, KeyboardAvoidingView,
 	Linking,
-	Modal,
+	Modal, Platform,
 	RefreshControl,
 	ScrollView,
 	Share,
@@ -19,14 +19,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { icons } from "../../constants";
 import {
 	createServerRoom,
-	fetchLiveRooms,
+	fetchLiveRooms, fetchUserActivity,
 	incrementRoomListener,
 } from "../../constants/roomsApi";
 import {
 	CachedPrayerRoom,
-	getCachedRooms,
+	getCachedRooms, getLocalActivity,
 	getParsedCircles,
-	getUserSession,
+	getUserSession, LocalActivityItem, logLocalActivity,
 	saveCachedRooms,
 } from "../../db/sqlite";
 import {API_BASE_URL} from "../../services/authApi";
@@ -46,11 +46,12 @@ export default function HomeRoomsScreen() {
 	const [refreshing, setRefreshing] = useState(false);
 	const [creatingRoom, setCreatingRoom] = useState(false);
 	const [activeFilter, setActiveFilter] = useState<
-		"all" | "live" | "circles" | "scheduled"
+		"all" | "live" | "circles" | "scheduled" | "history"
 	>("all");
 	const [myCircles, setMyCircles] = useState<string[]>([]);
 	const [userName, setUserName] = useState("Member");
 	const [userPhone, setUserPhone] = useState("");
+	const [activityHistory, setActivityHistory] = useState<LocalActivityItem[]>([])
 
 	// 2-Step Create Room Modal State
 	const [createVisible, setCreateVisible] = useState(false);
@@ -61,7 +62,7 @@ export default function HomeRoomsScreen() {
 	const [createdRoom, setCreatedRoom] = useState<CachedPrayerRoom | null>(null);
 	const [rsvpIds, setRsvpIds] = useState<string[]>([]);
 
-	const syncRoomsFromDb = async () => {
+	const syncRoomsFromDb = async (activePhone = userPhone) => {
 		const local = getCachedRooms();
 		if (local.length > 0) setRooms(local);
 
@@ -69,9 +70,16 @@ export default function HomeRoomsScreen() {
 			const remote = await fetchLiveRooms();
 			setRooms(remote);
 			saveCachedRooms(remote);
-		} catch(err) {
-			console.log("Error: Connecting to room", err)
-			// Offline fallback already loaded from SQLite
+
+			if (activePhone) {
+				const cloudHistory = await fetchUserActivity(activePhone);
+				for (const item of cloudHistory) {
+					logLocalActivity(item);
+				}
+				setActivityHistory(getLocalActivity(activePhone));
+			}
+		} catch (err) {
+			console.log("Error: Connecting to room", err);
 		}
 	};
 
@@ -81,8 +89,11 @@ export default function HomeRoomsScreen() {
 			if (session?.display_name) setUserName(session.display_name);
 			if (session?.phone_number) setUserPhone(session.phone_number);
 			if (session) setLowDataOpt(session.low_bandwidth === 1);
+
+			const activePhone = session?.phone_number || "";
 			setMyCircles(getParsedCircles());
-			syncRoomsFromDb();
+			syncRoomsFromDb(activePhone);
+			setActivityHistory(getLocalActivity(activePhone));
 
 			const sub = AppState.addEventListener("change", (state) => {
 				if(state === "active"){
@@ -154,6 +165,17 @@ export default function HomeRoomsScreen() {
 			setRooms(updatedList);
 			saveCachedRooms(updatedList);
 			setCreatedRoom(created);
+
+			logLocalActivity({
+				id: `created-${created.id}-${Date.now()}`,
+				phone_number: userPhone,
+				room_id: created.id,
+				room_title: created.title,
+				circle: created.circle,
+				action: "created",
+				timestamp: new Date().toISOString(),
+			})
+			setActivityHistory(getLocalActivity(userPhone));
 		} catch (err: any) {
 			Alert.alert(
 				"Could Not Create Room",
@@ -219,8 +241,20 @@ export default function HomeRoomsScreen() {
 		const amIHost = isRoomHost(room);
 
 		if (!amIHost) {
-			void incrementRoomListener(room.id);
+			void incrementRoomListener(room.id, userPhone, userName);
 		}
+
+		logLocalActivity({
+			id: `joined-${room.id}-${Date.now()}`,
+			phone_number: userPhone,
+			room_id: room.id,
+			room_title: room.title,
+			circle: room.circle,
+			action: amIHost ? "created" : "joined",
+			timestamp: new Date().toISOString(),
+		});
+		setActivityHistory(getLocalActivity(userPhone));
+
 		router.push({
 			pathname: "/room/[id]",
 			params: {
@@ -322,6 +356,26 @@ export default function HomeRoomsScreen() {
 					</TouchableOpacity>
 
 					<TouchableOpacity
+						onPress={() => setActiveFilter("history")}
+						className={`flex-row items-center gap-1.5 px-4 py-2 rounded-full ${
+							activeFilter === "history" ? "bg-[#0b1c30]" : "bg-[#e5eeff]"
+						}`}
+					>
+						<Ionicons
+							name="time-outline"
+							size={14}
+							color={activeFilter === "history" ? "#f8f9ff" : "#58413e"}
+						/>
+						<Text
+							className={`text-[12px] font-semibold ${
+								activeFilter === "history" ? "text-[#f8f9ff]" : "text-[#58413e]"
+							}`}
+						>
+							History ({activityHistory.length})
+						</Text>
+					</TouchableOpacity>
+
+					<TouchableOpacity
 						onPress={() => setActiveFilter("live")}
 						className={`flex-row items-center gap-1.5 px-4 py-2 rounded-full ${
 							activeFilter === "live" ? "bg-[#0b1c30]" : "bg-[#e5eeff]"
@@ -394,7 +448,57 @@ export default function HomeRoomsScreen() {
 				contentContainerStyle={{ padding: 20, paddingBottom: 110, gap: 16 }}
 				showsVerticalScrollIndicator={false}
 			>
-				{/* 1. FEATURED TOP ROOM (Active Live Stage Hero Card) */}
+				{activeFilter === "history" ? (
+					activityHistory.length === 0 ? (
+						<View className="p-6 rounded-2xl bg-white border border-[#dce9ff] items-center">
+							<Ionicons name="time-outline" size={34} color="#aa352a" />
+							<Text className="text-[16px] font-bold text-[#0b1c30] mt-2">
+								No prayer watch history yet
+							</Text>
+							<Text className="text-[12px] text-[#58413e] text-center mt-1">
+								Rooms you host or join will appear here automatically.
+							</Text>
+						</View>
+					) : (
+						activityHistory.map((item) => (
+							<View
+								key={item.id}
+								className="rounded-2xl bg-white p-4 border border-[#e5eeff] flex-row items-center justify-between"
+							>
+								<View className="flex-1 pr-3">
+									<View className="flex-row items-center gap-2 mb-1">
+										<View className="px-2 py-0.5 rounded-full bg-[#e5eeff]">
+											<Text className="text-[10px] font-bold text-[#0b1c30] uppercase">
+												{item.action === "created" ? "Hosted" : item.action === "ended" ? "Ended" : "Joined"}
+											</Text>
+										</View>
+										<Text className="text-[11px] text-[#555f73]">{item.circle}</Text>
+									</View>
+									<Text className="text-[15px] font-bold text-[#0b1c30]">
+										{item.room_title}
+									</Text>
+									<Text className="text-[11px] text-[#58413e] mt-0.5">
+										{new Date(item.timestamp).toLocaleString()}
+									</Text>
+								</View>
+
+								<TouchableOpacity
+									onPress={() => {
+										setNewRoomName(item.room_title);
+										handleOpenCreateModal();
+									}}
+									className="px-3.5 py-2 rounded-full bg-[#eff4ff]"
+								>
+									<Text className="text-[11px] font-bold text-[#0b1c30]">
+										Restart
+									</Text>
+								</TouchableOpacity>
+							</View>
+						))
+					)
+				) : (
+
+					<>
 				{featuredRoom && (
 					<View className="rounded-2xl bg-white p-4 border border-[#dce9ff] shadow-sm">
 						<View className="flex-row items-center justify-between mb-3">
@@ -572,7 +676,8 @@ export default function HomeRoomsScreen() {
 						);
 					})
 				)}
-
+					</>
+				)}
 				{/* Acoustic Atmosphere Footer Card */}
 				<View className="mt-1 rounded-2xl bg-[#eff4ff] p-4 flex-row items-center gap-3">
 					<View className="w-10 h-10 rounded-full bg-[#f46b5b]/15 items-center justify-center">
@@ -596,6 +701,8 @@ export default function HomeRoomsScreen() {
 				transparent
 				onRequestClose={handleCloseCreateModal}
 			>
+				<KeyboardAvoidingView behavior={Platform.OS === "ios" ? "height" : "padding"}
+					className="flex-1">
 				<View className="flex-1 justify-end bg-[#213145]/75">
 					<View className="bg-white rounded-t-[28px] px-5 pt-3 pb-8 max-h-[90%]">
 						<View className="w-10 h-1.5 rounded-full bg-[#d3e4fe] self-center mb-3" />
@@ -775,6 +882,7 @@ export default function HomeRoomsScreen() {
 						)}
 					</View>
 				</View>
+				</KeyboardAvoidingView>
 			</Modal>
 		</SafeAreaView>
 	);

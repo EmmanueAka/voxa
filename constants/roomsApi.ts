@@ -1,5 +1,5 @@
 // constants/roomsApi.ts
-import { CachedPrayerRoom } from '../db/sqlite';
+import { CachedPrayerRoom, LocalActivityItem } from '../db/sqlite';
 import { API_BASE_URL } from '../services/authApi';
 
 export async function fetchLiveRooms(): Promise<CachedPrayerRoom[]> {
@@ -33,9 +33,18 @@ export async function createServerRoom(payload: {
 	return res.json();
 }
 
-export async function incrementRoomListener(roomId: string): Promise<void> {
+export async function incrementRoomListener(
+	roomId: string,
+	participantPhone?: string,
+	participantName?: string
+): Promise<void> {
 	await fetch(`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/join`, {
 		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({
+			participant_phone: participantPhone || null,
+			participant_name: participantName || null,
+		}),
 	}).catch(() => {});
 }
 
@@ -58,6 +67,58 @@ export async function endServerRoom(roomId: string): Promise<void> {
 		throw new Error('Could not end prayer room on server');
 	}
 }
+
+export async function fetchUserActivity(
+	phoneNumber: string
+): Promise<LocalActivityItem[]> {
+	const cleanPhone = phoneNumber.trim();
+	if (!cleanPhone) return [];
+
+	const res = await fetch(
+		`${API_BASE_URL}/activity/${encodeURIComponent(cleanPhone)}`
+	);
+	if (!res.ok) return [];
+
+	const rows: Array<{
+		id: number;
+		room_id: string;
+		room_title: string;
+		circle: string;
+		actor_phone: string;
+		action: string;
+		created_at: string;
+	}> = await res.json();
+
+	return rows.map((row) => ({
+		id: `server-${row.id}`,
+		phone_number: row.actor_phone,
+		room_id: row.room_id,
+		room_title: row.room_title,
+		circle: row.circle || 'Morning Prayer Circle',
+		action:
+			row.action === 'created_room'
+				? 'created'
+				: row.action === 'ended_room'
+					? 'ended'
+					: 'joined',
+		timestamp: row.created_at,
+	}));
+}
+
+export async function fetchRoomHistory(
+	phoneNumber?: string,
+	circle?: string
+): Promise<CachedPrayerRoom[]> {
+	const params = new URLSearchParams();
+	if (phoneNumber) params.set('phone', phoneNumber.trim());
+	if (circle) params.set('circle', circle);
+
+	const query = params.toString() ? `?${params.toString()}` : '';
+	const res = await fetch(`${API_BASE_URL}/rooms/history${query}`);
+	if (!res.ok) return [];
+	return res.json();
+}
+
 export async function fetchRoomAudioToken(
 	roomId: string,
 	identity: string,

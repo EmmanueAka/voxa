@@ -12,6 +12,32 @@ export interface UserSession {
 	joined_circles: string;
 }
 
+export interface LocalActivityItem{
+	id: string;
+	room_id: string;
+	phone_number: string;
+	room_title: string;
+	circle: string;
+	action: 'created' | 'joined' | 'ended';
+	timestamp: string;
+}
+
+export function logLocalActivity(item: LocalActivityItem): void {
+	getDb().runSync(
+		`INSERT OR REPLACE INTO activity_history (id, phone_number, room_id, room_title, circle, action, timestamp)
+     VALUES (?, ?, ?, ?, ?, ?);`,
+		[item.id, item.phone_number, item.room_id, item.room_title, item.circle, item.action, item.timestamp]
+	);
+}
+
+export function getLocalActivity(phoneNumber?: string): LocalActivityItem[] {
+	const activePhone = (phoneNumber || getUserSession()?.phone_number || '').trim();
+	if (!activePhone) return [];
+	return getDb().getAllSync<LocalActivityItem>(
+		`SELECT * FROM activity_history ORDER BY timestamp DESC LIMIT 50;`
+	);
+}
+
 let _db: SQLite.SQLiteDatabase | null = null;
 
 function getDb(): SQLite.SQLiteDatabase {
@@ -35,8 +61,20 @@ export function initDatabase(): void {
       auth_token TEXT,
       low_bandwidth INTEGER DEFAULT 1,
       joined_circles TEXT DEFAULT '[]'
-    );
-  `);
+    ); `);
+
+	db.execSync(`
+		CREATE TABLE IF NOT EXISTS activity_history (
+		    id TEXT PRIMARY KEY,
+			phone_number TEXT NOT NULL DEFAULT ,
+			room_id TEXT NOT NULL,
+			room_title TEXT NOT NULL,
+			circle TEXT,
+			action TEXT NOT NULL,
+			timestamp TEXT NOT NULL
+		);
+	`);
+
 
 	db.execSync(`
     CREATE TABLE IF NOT EXISTS cached_rooms (
@@ -69,6 +107,8 @@ export function initDatabase(): void {
 		);
 	} catch {}
 }
+
+
 
 export function savePendingPhone(
 	phoneNumber: string,

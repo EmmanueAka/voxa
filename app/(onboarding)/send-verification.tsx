@@ -85,7 +85,7 @@ const SendVerification = () => {
   return (
     <SafeAreaView className="flex-1 bg-[#effcf9]">
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "height" : "padding"}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
         className="flex-1"
       >
         <ScrollView

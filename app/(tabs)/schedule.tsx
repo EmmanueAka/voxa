@@ -3,9 +3,9 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import {
 	ActivityIndicator,
-	Alert,
+	Alert, KeyboardAvoidingView,
 	Linking,
-	Modal,
+	Modal, Platform,
 	RefreshControl,
 	ScrollView,
 	Text,
@@ -306,6 +306,8 @@ export default function ScheduleScreen() {
 				transparent
 				onRequestClose={() => setModalVisible(false)}
 			>
+				<KeyboardAvoidingView behavior={Platform.OS ==="ios" ? "height" : "padding"} className="flex-1">
+
 				<View className="flex-1 justify-end bg-[#213145]/75">
 					<View className="bg-white rounded-t-[28px] px-5 pt-3 pb-8">
 						<View className="w-10 h-1.5 rounded-full bg-[#d3e4fe] self-center mb-3" />
@@ -373,6 +375,7 @@ export default function ScheduleScreen() {
 						</TouchableOpacity>
 					</View>
 				</View>
+				</KeyboardAvoidingView>
 			</Modal>
 		</SafeAreaView>
 	);
