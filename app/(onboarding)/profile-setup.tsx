@@ -189,7 +189,7 @@ const ProfileSetup = () => {
                 className="w-7 h-7 rounded-md"
                 resizeMode="contain"
             />
-            <Text className="text-[18px] font-semibold text-[#004328]">Voxa</Text>
+            <Text className="text-[18px] font-semibold text-[#1a2a36]">Voxa</Text>
           </View>
 
           <View className="flex-row items-center gap-2">
@@ -202,11 +202,11 @@ const ProfileSetup = () => {
                 }
                 activeOpacity={0.75}
             >
-              <Text className="text-[13px] font-semibold text-[#404942]">
+              <Text className="text-[13px] font-semibold text-[#1a2a32]">
                 Audio Terms
               </Text>
             </TouchableOpacity>
-            <View className="w-8 h-8 rounded-full bg-[#004328] items-center justify-center">
+            <View className="w-8 h-8 rounded-full bg-[#1a2a36] items-center justify-center">
               <Ionicons name="person" size={16} color="#FFFFFF" />
             </View>
           </View>
@@ -225,27 +225,27 @@ const ProfileSetup = () => {
             {/* Top Step Progress & Status */}
             <View className="gap-1.5 mb-5">
               <View className="flex-row items-center justify-between">
-                <Text className="text-[11px] font-semibold text-[#004328] uppercase tracking-wider">
+                <Text className="text-[11px] font-semibold text-[#1a2a36] uppercase tracking-wider">
                   Step 3 of 3
                 </Text>
                 <View className="flex-row items-center gap-1.5">
-                  <View className="w-1.5 h-1.5 rounded-full bg-[#004328]" />
-                  <Text className="text-[12px] font-medium text-[#404942]">
+                  <View className="w-1.5 h-1.5 rounded-full bg-[#f46b5b]" />
+                  <Text className="text-[12px] font-medium text-[#1a2a36]">
                     Final Alignment
                   </Text>
                 </View>
               </View>
               <View className="w-full h-1.5 bg-[#d8e5e2] rounded-full overflow-hidden">
-                <View className="h-full bg-[#0d5c3a] rounded-full w-full" />
+                <View className="h-full bg-[#1a2a36] rounded-full w-full" />
               </View>
             </View>
 
             {/* Header Text Block */}
             <View className="mb-5">
-              <Text className="text-[28px] leading-[36px] font-medium text-[#004328] tracking-tight mb-1">
+              <Text className="text-[28px] leading-[36px] font-medium text-[#1a2a36] tracking-tight mb-1">
                 Set Up Your Stage Profile
               </Text>
-              <Text className="text-[14px] leading-[22px] text-[#404942]">
+              <Text className="text-[14px] leading-[22px] text-[#1a2a36]">
                 How fellowship members and room listeners will recognize your
                 voice in the sanctuary.
               </Text>
@@ -279,14 +279,14 @@ const ProfileSetup = () => {
                 </View>
 
                 {/* Camera Upload Floating Badge */}
-                <View className="absolute bottom-1 right-1 w-9 h-9 rounded-full bg-[#0d5c3a] items-center justify-center shadow-md border-2 border-[#effcf9]">
+                <View className="absolute bottom-1 right-1 w-9 h-9 rounded-full bg-[#1a2a36] items-center justify-center shadow-md border-2 border-[#effcf9]">
                   <Ionicons name="camera" size={17} color="#FFFFFF" />
                 </View>
               </TouchableOpacity>
 
               <View className="flex-row items-center gap-1.5 mt-2.5">
                 <Ionicons name="pulse" size={16} color="#004328" />
-                <Text className="text-[11px] font-medium text-[#404942]">
+                <Text className="text-[11px] font-medium text-[#1a2a36]">
                   Stage audio silhouette active
                 </Text>
               </View>
@@ -298,7 +298,7 @@ const ProfileSetup = () => {
                 <Text className="text-[14px] font-semibold text-[#121e1c]">
                   Sanctuary Voice Name
                 </Text>
-                <Text className="text-[11px] font-medium text-[#004328]">
+                <Text className="text-[11px] font-medium text-[#1a2a36]">
                   Visible to all
                 </Text>
               </View>
@@ -333,7 +333,7 @@ const ProfileSetup = () => {
                 <Text className="text-[14px] font-semibold text-[#121e1c]">
                   Fellowship &amp; Church Circles
                 </Text>
-                <Text className="text-[11px] font-medium text-[#004328]">
+                <Text className="text-[11px] font-medium text-[#1a2a36]">
                   {selectedCircles.length} selected
                 </Text>
               </View>
@@ -378,7 +378,7 @@ const ProfileSetup = () => {
                           onPress={() => toggleCircle(circle)}
                           activeOpacity={0.8}
                           className={`flex-row items-center gap-1.5 px-3.5 py-2 rounded-full ${
-                              isSelected ? "bg-[#fed269] shadow-xs" : "bg-[#ddebe8]"
+                              isSelected ? "bg-[#f46b5b] shadow-xs" : "bg-[#ddebe8]"
                           }`}
                       >
                         <Ionicons
@@ -388,7 +388,7 @@ const ProfileSetup = () => {
                         />
                         <Text
                             className={`text-[12px] font-medium ${
-                                isSelected ? "text-[#765900]" : "text-[#404942]"
+                                isSelected ? "text-[#aa352a]" : "text-[#f46b5b]"
                             }`}
                         >
                           {circle}
@@ -410,7 +410,7 @@ const ProfileSetup = () => {
                     <Text className="text-[16px] font-semibold text-[#121e1c]">
                       Low-Bandwidth Mode
                     </Text>
-                    <Text className="text-[11px] font-semibold text-[#004328]">
+                    <Text className="text-[11px] font-semibold text-[#f46b5b]">
                       {codecConfig.label} ({codecConfig.estimatedUsage})
                     </Text>
                   </View>
@@ -421,7 +421,7 @@ const ProfileSetup = () => {
                     onPress={() => setLowBandwidth((prev) => !prev)}
                     activeOpacity={0.85}
                     className={`w-12 h-7 rounded-full p-0.5 justify-center ${
-                        lowBandwidth ? "bg-[#0d5c3a]" : "bg-[#d8e5e2]"
+                        lowBandwidth ? "bg-[#0b1c30]" : "bg-[#d8e5e2]"
                     }`}
                 >
                   <View
@@ -432,7 +432,7 @@ const ProfileSetup = () => {
                 </TouchableOpacity>
               </View>
 
-              <Text className="text-[13px] leading-[19px] text-[#404942] pl-12">
+              <Text className="text-[13px] leading-[19px] text-[#f46b5b] pl-12">
                 {lowBandwidth
                     ? "Optimized for 2G/3G networks using DTX silence suppression—uses zero data while you listen quietly."
                     : "Higher 24 kHz sample rate for clearer background instrumental worship during prayer sessions."}
@@ -442,10 +442,10 @@ const ProfileSetup = () => {
             {/* Acoustic Wave Decorative Graphic Block */}
             <View className="w-full bg-[#e9f7f3] rounded-2xl p-4 mb-6 flex-row items-center justify-between">
               <View>
-                <Text className="text-[10px] font-semibold text-[#404942] uppercase tracking-wider">
+                <Text className="text-[10px] font-semibold text-[#aa352a] uppercase tracking-wider">
                   Acoustic Balance
                 </Text>
-                <Text className="text-[14px] font-semibold text-[#004328]">
+                <Text className="text-[14px] font-semibold text-[#f46b5b]">
                   Microphone calibrated
                 </Text>
               </View>
@@ -468,7 +468,7 @@ const ProfileSetup = () => {
                   onPress={handleCompleteProfile}
                   disabled={loading}
                   activeOpacity={0.9}
-                  className="w-full h-14 bg-[#004328] rounded-xl flex-row items-center justify-center gap-2 shadow-md"
+                  className="w-full h-14 bg-[#0b1c30] rounded-xl flex-row items-center justify-center gap-2 shadow-md"
               >
                 {loading ? (
                     <ActivityIndicator color="#FFFFFF" />
@@ -482,7 +482,7 @@ const ProfileSetup = () => {
                 )}
               </TouchableOpacity>
 
-              <Text className="text-[11px] font-medium text-[#404942] text-center mt-1">
+              <Text className="text-[11px] font-medium text-[#0b1c30] text-center mt-1">
                 You can fine-tune voice reverb &amp; circle privacy anytime in
                 Settings
               </Text>

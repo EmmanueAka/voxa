@@ -224,7 +224,7 @@ const VerificationCode = () => {
 
 				{/* Stepper Progress Bar */}
 				<View className="w-full bg-[#ddebe8] rounded-full h-1.5 mb-5 overflow-hidden">
-					<View className="bg-[#004328] h-1.5 rounded-full w-2/3" />
+					<View className="bg-[#f46b5b] h-1.5 rounded-full w-2/3" />
 				</View>
 
 				{/* Acoustic Sanctuary Icon Vignette */}
@@ -232,11 +232,11 @@ const VerificationCode = () => {
 					<View className="w-16 h-16 rounded-2xl bg-[#e9f7f3] items-center justify-center shadow-sm">
 						<View className="flex-row items-center justify-center gap-1">
 							<View className="w-1 h-3 rounded-full bg-[#bfc9c0]" />
-							<View className="w-1 h-5 rounded-full bg-[#385649]" />
-							<View className="w-3.5 h-7 rounded-full bg-[#fed269] items-center justify-center">
-								<View className="w-1 h-3.5 rounded-full bg-[#775a00]" />
+							<View className="w-1 h-5 rounded-full bg-[#1A2436]" />
+							<View className="w-3.5 h-7 rounded-full bg-[#f46b5b] items-center justify-center">
+								<View className="w-1 h-3.5 rounded-full bg-[#f46b5b]" />
 							</View>
-							<View className="w-1 h-5 rounded-full bg-[#385649]" />
+							<View className="w-1 h-5 rounded-full bg-[#1A2436]" />
 							<View className="w-1 h-3 rounded-full bg-[#bfc9c0]" />
 						</View>
 					</View>
@@ -244,14 +244,14 @@ const VerificationCode = () => {
 
 				{/* Headline & Phone Number Pill */}
 				<View className="items-center mb-5">
-					<Text className="text-[26px] leading-[34px] font-medium text-[#004328] text-center mb-1.5">
+					<Text className="text-[26px] leading-[34px] font-medium text-[#1A2436] text-center mb-1.5">
 						{activeChannel === 'whatsapp'
 							? 'Confirm via WhatsApp'
 							: 'Enter 6-Digit Code'}
 					</Text>
 
 					<View className="flex-row items-center justify-center gap-1.5 px-3.5 py-1 rounded-full bg-[#e3f1ed]">
-						<Text className="text-[13px] text-[#404942]">
+						<Text className="text-[13px] text-[#1A2436]">
 							Sent to{' '}
 							<Text className="text-[#121e1c] font-semibold">
 								{phone || '+234 803 123 4567'}
@@ -274,7 +274,7 @@ const VerificationCode = () => {
 						<Text className="text-[15px] font-semibold text-[#121e1c] mt-4 text-center">
 							Waiting for WhatsApp message...
 						</Text>
-						<Text className="text-[13px] text-[#404942] text-center mt-1">
+						<Text className="text-[13px] text-[#1A2436] text-center mt-1">
 							Send "{activeWhatsappCode}" from {phone} to unlock automatically.
 						</Text>
 
@@ -283,7 +283,7 @@ const VerificationCode = () => {
 								activeWhatsappUrl && Linking.openURL(activeWhatsappUrl)
 							}
 							activeOpacity={0.85}
-							className="mt-4 bg-[#004328] px-5 py-3 rounded-full flex-row items-center gap-2"
+							className="mt-4 bg-[#1A2436] px-5 py-3 rounded-full flex-row items-center gap-2"
 						>
 							<Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" />
 							<Text className="text-white font-semibold text-[14px]">
@@ -295,7 +295,7 @@ const VerificationCode = () => {
 							onPress={() => setActiveChannel('sms')}
 							className="mt-4"
 						>
-							<Text className="text-[13px] font-semibold text-[#004328] underline">
+							<Text className="text-[13px] font-semibold text-[#1A2436] underline">
 								Enter 6-digit SMS code instead
 							</Text>
 						</TouchableOpacity>
@@ -313,21 +313,21 @@ const VerificationCode = () => {
 										key={index}
 										className={`flex-1 h-14 rounded-xl items-center justify-center shadow-sm ${
 											isCurrent
-												? 'bg-[#e9f7f3] border border-[#004328]/30'
+												? 'bg-[#e9f7f3] border border-[#1A2436]/30'
 												: 'bg-white'
 										}`}
 									>
 										{isFilled ? (
 											<>
-												<Text className="text-[22px] font-medium text-[#004328]">
+												<Text className="text-[22px] font-medium text-[#1A2436]">
 													{digit}
 												</Text>
 												<View className="w-1.5 h-1.5 rounded-full bg-[#004328] mt-1 opacity-70" />
 											</>
 										) : isCurrent ? (
 											<>
-												<View className="w-0.5 h-6 bg-[#004328] rounded-full" />
-												<View className="w-4 h-0.5 rounded-full bg-[#004328] absolute bottom-2.5" />
+												<View className="w-0.5 h-6 bg-[#1A2436] rounded-full" />
+												<View className="w-4 h-0.5 rounded-full bg-[#1A2436] absolute bottom-2.5" />
 											</>
 										) : (
 											<View className="w-2 h-2 rounded-full bg-[#bfc9c0] opacity-40" />
@@ -348,15 +348,15 @@ const VerificationCode = () => {
 								{secondsLeft > 0 ? (
 									<>
 										<Ionicons name="time-outline" size={15} color="#775a00" />
-										<Text className="text-[12px] font-medium text-[#404942]">
+										<Text className="text-[12px] font-medium text-[#1A2436]">
 											Resend code in{' '}
-											<Text className="text-[#775a00] font-semibold">
+											<Text className="text-[#aa352a] font-semibold">
 												{formattedTimer}
 											</Text>
 										</Text>
 									</>
 								) : (
-									<Text className="text-[12px] font-semibold text-[#004328] underline">
+									<Text className="text-[12px] font-semibold text-[#1A2436] underline">
 										Resend OTP Now
 									</Text>
 								)}
@@ -373,7 +373,7 @@ const VerificationCode = () => {
 									size={17}
 									color="#004328"
 								/>
-								<Text className="text-[12px] font-medium text-[#004328]">
+								<Text className="text-[12px] font-medium text-[#1a2a36]">
 									Send code via WhatsApp
 								</Text>
 							</TouchableOpacity>
@@ -385,7 +385,7 @@ const VerificationCode = () => {
 								onPress={handleVerifySubmit}
 								disabled={loading}
 								activeOpacity={0.9}
-								className="w-full py-3.5 px-6 rounded-full bg-[#0d5c3a] shadow-md flex-row items-center justify-center gap-2"
+								className="w-full py-3.5 px-6 rounded-full bg-[#1a2a36] shadow-md flex-row items-center justify-center gap-2"
 							>
 								{loading ? (
 									<ActivityIndicator color="#FFFFFF" />
@@ -443,7 +443,7 @@ const VerificationCode = () => {
 											activeOpacity={0.7}
 											className="w-[31.5%] h-12 rounded-xl bg-white items-center justify-center shadow-xs"
 										>
-											<Text className="text-[18px] font-semibold text-[#004328] leading-5">
+											<Text className="text-[18px] font-semibold text-[#1A2436] leading-5">
 												{item.digit}
 											</Text>
 											<Text className="text-[9px] font-semibold uppercase tracking-wider text-[#707971] -mt-0.5">
@@ -460,7 +460,7 @@ const VerificationCode = () => {
 				{/* Soft Security Assurance Footer */}
 				<View className="mt-4 flex-row items-center justify-center gap-1.5">
 					<Ionicons name="lock-closed" size={13} color="#213f33" />
-					<Text className="text-[11px] font-semibold text-[#404942]">
+					<Text className="text-[11px] font-semibold text-[#1A2436]">
 						End-to-end encrypted acoustic verification
 					</Text>
 				</View>
