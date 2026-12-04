@@ -23,12 +23,24 @@ export interface LocalActivityItem{
 }
 
 export function logLocalActivity(item: LocalActivityItem): void {
+	const phone = (item.phone_number || getUserSession()?.phone_number || '').trim();
+	if (!phone) return;
+
 	getDb().runSync(
 		`INSERT OR REPLACE INTO activity_history (id, phone_number, room_id, room_title, circle, action, timestamp)
-     VALUES (?, ?, ?, ?, ?, ?);`,
-		[item.id, item.phone_number, item.room_id, item.room_title, item.circle, item.action, item.timestamp]
+     VALUES (?, ?, ?, ?, ?, ?, ?);`,
+		[
+			item.id,
+			phone,
+			item.room_id,
+			item.room_title,
+			item.circle || 'Morning Prayer Circle',
+			item.action,
+			item.timestamp,
+		]
 	);
 }
+
 
 export function getLocalActivity(phoneNumber?: string): LocalActivityItem[] {
 	const activePhone = (phoneNumber || getUserSession()?.phone_number || '').trim();
@@ -50,61 +62,58 @@ function getDb(): SQLite.SQLiteDatabase {
 export function initDatabase(): void {
 	const db = getDb();
 
-	db.execSync(`
-    CREATE TABLE IF NOT EXISTS user_session (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      phone_number TEXT NOT NULL,
-      display_name TEXT,
-      avatar_uri TEXT,
-      is_verified INTEGER DEFAULT 0,
-      verification_channel TEXT DEFAULT 'sms',
-      auth_token TEXT,
-      low_bandwidth INTEGER DEFAULT 1,
-      joined_circles TEXT DEFAULT '[]'
-    ); `);
+	db.execSync(
+		`CREATE TABLE IF NOT EXISTS user_session (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			phone_number TEXT NOT NULL,
+			display_name TEXT,
+			avatar_uri TEXT,
+			is_verified INTEGER DEFAULT 0,
+			verification_channel TEXT DEFAULT 'sms',
+			auth_token TEXT,
+			low_bandwidth INTEGER DEFAULT 1,
+			joined_circles TEXT DEFAULT '[]'
+		);`
+	);
 
-	db.execSync(`
-		CREATE TABLE IF NOT EXISTS activity_history (
-		    id TEXT PRIMARY KEY,
-			phone_number TEXT NOT NULL DEFAULT ,
+	db.execSync(
+		`CREATE TABLE IF NOT EXISTS activity_history (
+			id TEXT PRIMARY KEY,
+			phone_number TEXT NOT NULL DEFAULT '',
 			room_id TEXT NOT NULL,
 			room_title TEXT NOT NULL,
 			circle TEXT,
 			action TEXT NOT NULL,
 			timestamp TEXT NOT NULL
-		);
-	`);
+		);`
+	);
 
-
-	db.execSync(`
-    CREATE TABLE IF NOT EXISTS cached_rooms (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      host TEXT NOT NULL,
-      host_phone TEXT DEFAULT '',
-      topic TEXT,
-      circle TEXT,
-      status TEXT DEFAULT 'live',
-      listeners INTEGER DEFAULT 1,
-      schedule_label TEXT,
-      featured INTEGER DEFAULT 0
-    );
-  `);
+	db.execSync(
+		`CREATE TABLE IF NOT EXISTS cached_rooms (
+			id TEXT PRIMARY KEY,
+			title TEXT NOT NULL,
+			host TEXT NOT NULL,
+			host_phone TEXT DEFAULT '',
+			topic TEXT,
+			circle TEXT,
+			status TEXT DEFAULT 'live',
+			listeners INTEGER DEFAULT 1,
+			schedule_label TEXT,
+			featured INTEGER DEFAULT 0
+		);`
+	);
 
 	try {
-		db.execSync(
-			`ALTER TABLE user_session ADD COLUMN low_bandwidth INTEGER DEFAULT 1;`
-		);
+		db.execSync(`ALTER TABLE user_session ADD COLUMN low_bandwidth INTEGER DEFAULT 1;`);
 	} catch {}
 	try {
-		db.execSync(
-			`ALTER TABLE user_session ADD COLUMN joined_circles TEXT DEFAULT '[]';`
-		);
+		db.execSync(`ALTER TABLE user_session ADD COLUMN joined_circles TEXT DEFAULT '[]';`);
 	} catch {}
 	try {
-		db.execSync(
-			`ALTER TABLE cached_rooms ADD COLUMN host_phone TEXT DEFAULT '';`
-		);
+		db.execSync(`ALTER TABLE cached_rooms ADD COLUMN host_phone TEXT DEFAULT '';`);
+	} catch {}
+	try {
+		db.execSync(`ALTER TABLE activity_history ADD COLUMN phone_number TEXT NOT NULL DEFAULT '';`);
 	} catch {}
 }
 

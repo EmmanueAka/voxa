@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as SecureStore from 'expo-secure-store';
-import { clearUserSession, markUserVerified } from '../../db/sqlite';
+import {clearUserSession, completeUserProfile, markUserVerified} from '../../db/sqlite';
 import { checkVerificationStatus, requestVerification, verifySixDigitCode } from '../../services/authApi';
 
 const KEYPAD_KEYS = [
@@ -69,7 +69,7 @@ const VerificationCode = () => {
 				const data = await checkVerificationStatus(phone);
 				if (data.verified && data.auth_token) {
 					clearInterval(interval);
-					await completeVerification(data.auth_token);
+					await completeVerification({...data, auth_token: data.auth_token});
 				}
 			} catch {
 				// Keep polling silently
@@ -79,11 +79,28 @@ const VerificationCode = () => {
 		return () => clearInterval(interval);
 	}, [activeChannel, phone]);
 
-	const completeVerification = async (token: string) => {
-		await SecureStore.setItemAsync('voxa_auth_token', token);
-		markUserVerified(token);
-		router.replace('/(onboarding)/profile-setup');
+	const completeVerification = async (data: {
+		auth_token: string;
+		display_name?: string | null;
+		low_bandwidth?: boolean;
+		joined_circles?: string[];
+	}) => {
+		await SecureStore.setItemAsync('voxa_auth_token', data.auth_token);
+		markUserVerified(data.auth_token);
+
+		if (data.display_name) {
+			completeUserProfile(
+				data.display_name,
+				undefined,
+				data.low_bandwidth ?? true,
+				data.joined_circles ?? []
+			);
+			router.replace('/(tabs)/home');
+		} else {
+			router.replace('/(onboarding)/profile-setup');
+		}
 	};
+
 
 	const handleGoBack = async () => {
 		await clearUserSession();
@@ -125,7 +142,7 @@ const VerificationCode = () => {
 		try {
 			const res = await verifySixDigitCode(phone, code);
 			if (res.verified) {
-				await completeVerification(res.auth_token);
+				await completeVerification({...res, auth_token: res.auth_token});
 			}
 		} catch (err: any) {
 			Alert.alert('Verification Failed', err?.message || 'Invalid code');

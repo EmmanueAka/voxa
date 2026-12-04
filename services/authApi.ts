@@ -11,6 +11,15 @@ export interface StartAuthResponse {
 	expires_in_seconds: number;
 }
 
+export interface VerifyAuthResponse {
+	verified: boolean;
+	auth_token?: string;
+	display_name?: string | null;
+	low_bandwidth?: boolean;
+	joined_circles?: string[];
+}
+
+
 export async function requestVerification(
 	phoneNumber: string,
 	channel: 'sms' | 'whatsapp'
@@ -32,55 +41,37 @@ export async function requestVerification(
 export async function verifySixDigitCode(
 	phoneNumber: string,
 	code: string
-): Promise<{ verified: boolean; auth_token: string }> {
-	const response = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
+): Promise<VerifyAuthResponse> {
+	const res = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ phone_number: phoneNumber, code }),
+		body: JSON.stringify({
+			phone_number: phoneNumber.trim(),
+			code: code.trim(),
+		}),
 	});
 
-	if (!response.ok) {
-		const err = await response.json().catch(() => ({}));
-		throw new Error(err.detail || 'Invalid or expired code');
+	if (!res.ok) {
+		const err = await res.json().catch(() => ({}));
+		throw new Error(err.detail || 'Invalid verification code');
 	}
 
-	return response.json();
+	return res.json();
 }
 
 export async function checkVerificationStatus(
 	phoneNumber: string
-): Promise<{ verified: boolean; auth_token?: string }> {
-	const response = await fetch(
-		`${API_BASE_URL}/auth/status/${encodeURIComponent(phoneNumber)}`
+): Promise<VerifyAuthResponse> {
+	const cleanPhone = phoneNumber.trim().replace(/\s+/g, '');
+	const res = await fetch(
+		`${API_BASE_URL}/auth/status/${encodeURIComponent(cleanPhone)}`
 	);
-	if (!response.ok) return { verified: false };
-	return response.json();
-}
-
-export async function updateServerProfile(
-	phoneNumber: string,
-	displayName: string,
-	authToken: string
-) {
-	const response = await fetch(`${API_BASE_URL}/users/profile`, {
-		method: 'POST',
-		headers: {
-			'Content-Type': 'application/json',
-			Authorization: `Bearer ${authToken}`,
-		},
-		body: JSON.stringify({
-			phone_number: phoneNumber,
-			display_name: displayName,
-		}),
-	});
-
-	if (!response.ok) {
-		const err = await response.json().catch(() => ({}));
-		throw new Error(err.detail || 'Failed to update profile');
+	if (!res.ok) {
+		return { verified: false };
 	}
-
-	return response.json();
+	return res.json();
 }
+
 
 export async function updateUserProfile(
 	payload: UpdateProfilePayload,

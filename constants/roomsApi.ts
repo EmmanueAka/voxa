@@ -145,3 +145,30 @@ export async function fetchRoomAudioToken(
 
 	return res.json();
 }
+
+export async function grantStagePermission(
+	roomId: string,
+	participantIdentity: string,
+	canPublish: boolean
+): Promise<void> {
+	const res = await fetch(
+		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/grant-stage`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				participant_identity: participantIdentity,
+				can_publish: canPublish,
+			}),
+		}
+	);
+
+	if (!res.ok) {
+		const err = await res.json().catch(() => ({}));
+		const msg =
+			typeof err.detail === 'string'
+				? err.detail
+				: JSON.stringify(err.detail || 'Could not grant stage microphone permission');
+		throw new Error(msg);
+	}
+}

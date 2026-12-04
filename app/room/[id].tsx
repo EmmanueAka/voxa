@@ -8,7 +8,7 @@ import {
 } from "@livekit/react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { RoomEvent } from "livekit-client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
@@ -27,13 +27,14 @@ import { getAudioCodecConfig } from "../../constants/audioConfig";
 import {
 	endServerRoom,
 	fetchRoomAudioToken,
+	grantStagePermission,
 } from "../../constants/roomsApi";
 import {
 	getCachedRooms,
 	getUserSession,
 	saveCachedRooms,
 } from "../../db/sqlite";
-import {API_BASE_URL} from "../../services/authApi";
+import { API_BASE_URL } from "../../services/authApi";
 
 export default function LivePrayerRoomScreen() {
 	const { id, title, host, circle, isHost, hostPhone } = useLocalSearchParams<{
@@ -159,6 +160,7 @@ export default function LivePrayerRoomScreen() {
 				roomTitle={roomTitle}
 				roomHost={roomHost}
 				roomCircle={roomCircle}
+				hostPhoneValue={hostPhoneValue}
 				userIsHost={userIsHost}
 				lowDataMode={lowDataMode}
 			/>
@@ -171,6 +173,7 @@ interface StageProps {
 	roomTitle: string;
 	roomHost: string;
 	roomCircle: string;
+	hostPhoneValue: string;
 	userIsHost: boolean;
 	lowDataMode: boolean;
 }
@@ -180,6 +183,7 @@ function SanctuaryStageContent({
 	                               roomTitle,
 	                               roomHost,
 	                               roomCircle,
+	                               hostPhoneValue,
 	                               userIsHost,
 	                               lowDataMode,
                                }: StageProps) {
@@ -197,6 +201,12 @@ function SanctuaryStageContent({
 	const [toastMessage, setToastMessage] = useState<string | null>(null);
 
 	const codec = getAudioCodecConfig(lowDataMode);
+	const triggerToast = useCallback((msg: string) => {
+		setToastMessage(msg);
+		setTimeout(() => {
+			setToastMessage((curr) => (curr === msg ? null : curr));
+		}, 2400);
+	}, []);
 
 	useEffect(() => {
 		const timer = setInterval(() => {
@@ -208,6 +218,39 @@ function SanctuaryStageContent({
 	useEffect(() => {
 		if (!room) return;
 
+		// 1. Single source of truth for Stage vs. Audience permissions
+		const handlePermissionsChanged = (
+			prevPermissions: any,
+			participant: any
+		) => {
+			const canPublishNow = Boolean(participant?.permissions?.canPublish);
+			const id = participant?.identity;
+			if (!id) return;
+
+			if (canPublishNow) {
+				setRaisedIdentities((prev) => prev.filter((item) => item !== id));
+				setSpeakerPhones((prev) => Array.from(new Set([...prev, id])));
+
+				// If it's the local user, enable mic AFTER LiveKit confirms permission
+				if (id === localParticipant?.identity) {
+					setIsHandRaised(false);
+					localParticipant
+						.setMicrophoneEnabled(true)
+						.then(() => triggerToast("🎙️ You're on stage! Microphone is live."))
+						.catch(() =>
+							triggerToast("🎙️ You're on stage! Tap the mic button to speak.")
+						);
+				}
+			} else {
+				setSpeakerPhones((prev) => prev.filter((item) => item !== id));
+				if (id === localParticipant?.identity) {
+					localParticipant.setMicrophoneEnabled(false).catch(() => {});
+					triggerToast("🙏 You've returned to the audience.");
+				}
+			}
+		};
+
+		// 2. Keep DataReceived for Hand Raises, Mute All, and Room Ended
 		const handleData = (payload: Uint8Array, participant: any) => {
 			try {
 				const text = new TextDecoder().decode(payload);
@@ -232,17 +275,6 @@ function SanctuaryStageContent({
 					triggerToast("🛡️ Host muted microphones for Scripture reading");
 				}
 
-				if (
-					msg.type === "GRANT_STAGE" &&
-					msg.targetIdentity === localParticipant?.identity
-				) {
-					setSpeakerPhones((prev) =>
-						Array.from(new Set([...prev, localParticipant.identity]))
-					);
-					setIsHandRaised(false);
-					triggerToast("🎙️ Host invited you to speak! Tap mic to pray.");
-				}
-
 				if (msg.type === "ROOM_ENDED" && !userIsHost) {
 					room.disconnect();
 					const remaining = getCachedRooms().filter((r) => r.id !== roomId);
@@ -256,11 +288,15 @@ function SanctuaryStageContent({
 			} catch {}
 		};
 
+		room.on(RoomEvent.ParticipantPermissionsChanged, handlePermissionsChanged);
 		room.on(RoomEvent.DataReceived, handleData);
+
 		return () => {
+			room.off(RoomEvent.ParticipantPermissionsChanged, handlePermissionsChanged);
 			room.off(RoomEvent.DataReceived, handleData);
 		};
-	}, [room, localParticipant, userIsHost, roomId]);
+	}, [room, localParticipant, userIsHost, roomId, triggerToast]);
+
 
 	const sendDataPacket = (obj: Record<string, any>) => {
 		if (!localParticipant) return;
@@ -276,17 +312,12 @@ function SanctuaryStageContent({
 		return pad(hrs) + ":" + pad(mins) + ":" + pad(secs);
 	};
 
-	const triggerToast = (msg: string) => {
-		setToastMessage(msg);
-		setTimeout(() => {
-			setToastMessage((curr) => (curr === msg ? null : curr));
-		}, 2400);
-	};
-
 	const handleToggleMic = async () => {
 		if (!localParticipant) return;
 		const canSpeak =
-			userIsHost || speakerPhones.includes(localParticipant.identity);
+			userIsHost ||
+			Boolean(localParticipant.permissions?.canPublish) ||
+			speakerPhones.includes(localParticipant.identity);
 
 		if (!canSpeak) {
 			Alert.alert(
@@ -330,15 +361,49 @@ function SanctuaryStageContent({
 				{ text: "Cancel", style: "cancel" },
 				{
 					text: "Pass Mic",
-					onPress: () => {
-						setSpeakerPhones((prev) =>
-							Array.from(new Set([...prev, targetIdentity]))
-						);
-						setRaisedIdentities((prev) =>
-							prev.filter((id) => id !== targetIdentity)
-						);
-						sendDataPacket({ type: "GRANT_STAGE", targetIdentity });
-						triggerToast("✨ Passed mic to " + targetName);
+					onPress: async () => {
+						try {
+							await grantStagePermission(roomId, targetIdentity, true);
+							setRaisedIdentities((prev) =>
+								prev.filter((id) => id !== targetIdentity)
+							);
+							triggerToast("✨ Passed mic to " + targetName);
+						} catch (err: any) {
+							Alert.alert(
+								"Could Not Pass Mic",
+								err?.message || "Failed to update speaker permissions."
+							);
+						}
+					},
+				},
+			]
+		);
+	};
+
+	const handleRevokeMic = (targetIdentity: string, targetName: string) => {
+		if (!userIsHost || targetIdentity === localParticipant?.identity) return;
+		Alert.alert(
+			"Move to Audience",
+			"Mute " + targetName + " and return them to Listeners?",
+			[
+				{ text: "Cancel", style: "cancel" },
+				{
+					text: "Move to Audience",
+					style: "destructive",
+					onPress: async () => {
+						try {
+							await grantStagePermission(roomId, targetIdentity, false);
+							setSpeakerPhones((prev) =>
+								prev.filter((id) => id !== targetIdentity)
+							);
+							sendDataPacket({ type: "REVOKE_STAGE", targetIdentity });
+							triggerToast("🔇 Moved " + targetName + " to audience");
+						} catch (err: any) {
+							Alert.alert(
+								"Action Failed",
+								err?.message || "Could not update speaker permissions."
+							);
+						}
 					},
 				},
 			]
@@ -381,13 +446,8 @@ function SanctuaryStageContent({
 	const handleInviteWhatsApp = async () => {
 		const link = `${API_BASE_URL}/join/${encodeURIComponent(roomId)}`;
 		const msg = encodeURIComponent(
-			"🙏 Join our live prayer room now: *" +
-			roomTitle +
-			"*\nLed by " +
-			roomHost +
-			"\n\nTap to drop in (Low-Data mode ready):\n" +
-			link
-		);
+			`🙏 Join our live prayer room now: *${roomTitle}*\nLed by ${roomHost}\n\nTap to drop in (Low-Data mode ready):\n${link}`
+	);
 		try {
 			await Linking.openURL("whatsapp://send?text=" + msg);
 		} catch {
@@ -397,6 +457,7 @@ function SanctuaryStageContent({
 			);
 		}
 	};
+
 	const stageParticipants = participants.filter(
 		(p) =>
 			p.permissions?.canPublish ||
@@ -529,9 +590,21 @@ function SanctuaryStageContent({
 						{stageParticipants.map((p) => {
 							const name = p.name || p.identity;
 							const isMuted = !p.isMicrophoneEnabled;
-							const isHostUser = p.permissions?.canPublish;
+							const isMe = p.identity === localParticipant?.identity;
+							const isActualHost =
+								(isMe && userIsHost) ||
+								(Boolean(hostPhoneValue) && p.identity === hostPhoneValue);
+							const canRevoke = userIsHost && !isMe;
+
 							return (
-								<View key={p.identity} className="w-[23%] items-center">
+								<TouchableOpacity
+									key={p.identity}
+									onPress={() =>
+										canRevoke ? handleRevokeMic(p.identity, name) : undefined
+									}
+									activeOpacity={canRevoke ? 0.75 : 1}
+									className="w-[23%] items-center"
+								>
 									<View
 										className={`relative w-16 h-16 rounded-full items-center justify-center mb-2 border-2 ${
 											p.isSpeaking
@@ -550,9 +623,9 @@ function SanctuaryStageContent({
 										{name}
 									</Text>
 									<Text className="text-[10px] text-[#bdc7de]">
-										{isHostUser ? "Host" : isMuted ? "Muted" : "Speaking"}
+										{isActualHost ? "Host" : isMuted ? "Muted" : "Speaking"}
 									</Text>
-								</View>
+								</TouchableOpacity>
 							);
 						})}
 					</View>
@@ -591,160 +664,157 @@ function SanctuaryStageContent({
 								const handRaised = raisedIdentities.includes(member.identity);
 
 								return (
-								<TouchableOpacity
-									key={member.identity}
-									onPress={() =>
-										handRaised && userIsHost
-											? handlePassMic(member.identity, name)
-											: undefined
-									}
-									activeOpacity={handRaised && userIsHost ? 0.75 : 1}
-									className="w-[23%] items-center"
-								>
-								<View className="relative w-14 h-14 rounded-full bg-[#1E293B] items-center justify-center mb-1.5 border border-white/10">
-									<Text className="text-[17px] font-bold text-white">
-										{name.charAt(0).toUpperCase()}
-									</Text>
+									<TouchableOpacity
+										key={member.identity}
+										onPress={() => userIsHost ? handlePassMic(member.identity, name) : undefined}
+										activeOpacity={userIsHost ? 0.75 : 1}
+										className="w-[23%] items-center"
+									>
+										<View className="relative w-14 h-14 rounded-full bg-[#1E293B] items-center justify-center mb-1.5 border border-white/10">
+											<Text className="text-[17px] font-bold text-white">
+												{name.charAt(0).toUpperCase()}
+											</Text>
 
-									{handRaised && (
-										<View className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#fbbf24] items-center justify-center border-2 border-[#0d1522]">
-											<Ionicons name="hand-left" size={12} color="#0b1c30" />
+											{handRaised && (
+												<View className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#fbbf24] items-center justify-center border-2 border-[#0d1522]">
+													<Ionicons name="hand-left" size={12} color="#0b1c30" />
+												</View>
+											)}
 										</View>
-									)}
+
+										<Text
+											numberOfLines={1}
+											className="text-[11px] font-medium text-white text-center"
+										>
+											{name}
+										</Text>
+										<Text
+											className={`text-[10px] ${
+												handRaised
+													? "text-[#fcd34d] font-semibold"
+													: "text-[#bdc7de]"
+											}`}
+										>
+											{handRaised ? "Raised hand" : "Listening"}
+										</Text>
+									</TouchableOpacity>
+								);
+							})}
 						</View>
+					)}
+				</View>
 
-						<Text
-						numberOfLines={1}
-					  className="text-[11px] font-medium text-white text-center"
-				>
-					{name}
-				</Text>
-				<Text
-					className={`text-[10px] ${
-						handRaised
-							? "text-[#fcd34d] font-semibold"
-							: "text-[#bdc7de]"
-					}`}
-				>
-					{handRaised ? "Raised hand" : "Listening"}
-				</Text>
-			</TouchableOpacity>
-			);
-			})}
-		</View>
-	)}
-</View>
+				{/* Host Tools Ribbon */}
+				{userIsHost && (
+					<View className="rounded-xl px-3 py-2.5 bg-[#1A2436] border border-white/10 flex-row items-center justify-between gap-2">
+						<TouchableOpacity
+							onPress={handleToggleMuteAll}
+							activeOpacity={0.8}
+							className={`flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg ${
+								allMutedByHost ? "bg-[#ba1a1a]" : "bg-white/10"
+							}`}
+						>
+							<Ionicons name="volume-mute" size={15} color="#ffb4a9" />
+							<Text className="text-[11px] font-semibold text-white">
+								{allMutedByHost ? "Unmute All" : "Mute All"}
+							</Text>
+						</TouchableOpacity>
 
-{/* Host Tools Ribbon */}
-{userIsHost && (
-	<View className="rounded-xl px-3 py-2.5 bg-[#1A2436] border border-white/10 flex-row items-center justify-between gap-2">
-		<TouchableOpacity
-			onPress={handleToggleMuteAll}
-			activeOpacity={0.8}
-			className={`flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg ${
-				allMutedByHost ? "bg-[#ba1a1a]" : "bg-white/10"
-			}`}
-		>
-			<Ionicons name="volume-mute" size={15} color="#ffb4a9" />
-			<Text className="text-[11px] font-semibold text-white">
-				{allMutedByHost ? "Unmute All" : "Mute All"}
-			</Text>
-		</TouchableOpacity>
+						<TouchableOpacity
+							onPress={() => {
+								const next = !softHymnOn;
+								setSoftHymnOn(next);
+								triggerToast(next ? "🎹 Soft Hymn ON" : "🎹 Soft Hymn OFF");
+							}}
+							activeOpacity={0.8}
+							className="flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/5"
+						>
+							<Ionicons name="musical-notes" size={15} color="#ffdbd0" />
+							<Text className="text-[11px] font-semibold text-white">
+								Soft Hymn {softHymnOn ? "ON" : "OFF"}
+							</Text>
+						</TouchableOpacity>
 
-		<TouchableOpacity
-			onPress={() => {
-				const next = !softHymnOn;
-				setSoftHymnOn(next);
-				triggerToast(next ? "🎹 Soft Hymn ON" : "🎹 Soft Hymn OFF");
-			}}
-			activeOpacity={0.8}
-			className="flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/5"
-		>
-			<Ionicons name="musical-notes" size={15} color="#ffdbd0" />
-			<Text className="text-[11px] font-semibold text-white">
-				Soft Hymn {softHymnOn ? "ON" : "OFF"}
-			</Text>
-		</TouchableOpacity>
+						<View className="flex-row items-center gap-1">
+							<Ionicons name="speedometer-outline" size={14} color="#bdc7de" />
+							<Text className="text-[10px] font-semibold text-[#bdc7de]">
+								{codec.maxBitrate / 1000} kbps
+							</Text>
+						</View>
+					</View>
+				)}
+			</ScrollView>
 
-		<View className="flex-row items-center gap-1">
-			<Ionicons name="speedometer-outline" size={14} color="#bdc7de" />
-			<Text className="text-[10px] font-semibold text-[#bdc7de]">
-				{codec.maxBitrate / 1000} kbps
-			</Text>
-		</View>
-	</View>
-)}
-</ScrollView>
-{/* Bottom Floating Control Dock */}
-<View className="absolute bottom-0 inset-x-0 px-5 pt-3 pb-6 bg-[#070c14] border-t border-white/10 flex-row items-center justify-between">
-	{userIsHost ? (
-		<TouchableOpacity
-			onPress={handleEndRoom}
-			activeOpacity={0.85}
-			className="h-12 px-4 rounded-full bg-[#ba1a1a] flex-row items-center gap-1.5"
-		>
-			<Ionicons name="power" size={18} color="#FFFFFF" />
-			<Text className="text-[13px] font-bold text-white">End Room</Text>
-		</TouchableOpacity>
-	) : (
-		<TouchableOpacity
-			onPress={handleLeaveQuietly}
-			activeOpacity={0.85}
-			className="h-12 px-4 rounded-full bg-[#f46b5b]/15 flex-row items-center gap-1.5"
-		>
-			<Ionicons name="exit-outline" size={19} color="#f46b5b" />
-			<Text className="text-[13px] font-bold text-[#f46b5b]">Leave</Text>
-		</TouchableOpacity>
-	)}
+			{/* Bottom Floating Control Dock */}
+			<View className="absolute bottom-0 inset-x-0 px-5 pt-3 pb-6 bg-[#070c14] border-t border-white/10 flex-row items-center justify-between">
+				{userIsHost ? (
+					<TouchableOpacity
+						onPress={handleEndRoom}
+						activeOpacity={0.85}
+						className="h-12 px-4 rounded-full bg-[#ba1a1a] flex-row items-center gap-1.5"
+					>
+						<Ionicons name="power" size={18} color="#FFFFFF" />
+						<Text className="text-[13px] font-bold text-white">End Room</Text>
+					</TouchableOpacity>
+				) : (
+					<TouchableOpacity
+						onPress={handleLeaveQuietly}
+						activeOpacity={0.85}
+						className="h-12 px-4 rounded-full bg-[#f46b5b]/15 flex-row items-center gap-1.5"
+					>
+						<Ionicons name="exit-outline" size={19} color="#f46b5b" />
+						<Text className="text-[13px] font-bold text-[#f46b5b]">Leave</Text>
+					</TouchableOpacity>
+				)}
 
-	<View className="flex-row items-center gap-2.5">
-		{!userIsHost && (
-			<TouchableOpacity
-				onPress={handleToggleHandRaise}
-				activeOpacity={0.85}
-				className={`w-12 h-12 rounded-full items-center justify-center ${
-					isHandRaised ? "bg-[#fbbf24]" : "bg-white/10"
-				}`}
-			>
-				<Ionicons
-					name="hand-left"
-					size={20}
-					color={isHandRaised ? "#0b1c30" : "#FFFFFF"}
-				/>
-			</TouchableOpacity>
-		)}
+				<View className="flex-row items-center gap-2.5">
+					{!userIsHost && (
+						<TouchableOpacity
+							onPress={handleToggleHandRaise}
+							activeOpacity={0.85}
+							className={`w-12 h-12 rounded-full items-center justify-center ${
+								isHandRaised ? "bg-[#fbbf24]" : "bg-white/10"
+							}`}
+						>
+							<Ionicons
+								name="hand-left"
+								size={20}
+								color={isHandRaised ? "#0b1c30" : "#FFFFFF"}
+							/>
+						</TouchableOpacity>
+					)}
 
-		<TouchableOpacity
-			onPress={() => {
-				const next = !isSpeakerOut;
-				setIsSpeakerOut(next);
-				triggerToast(next ? "🔊 Speaker Phone" : "🎧 Earpiece / Bluetooth");
-			}}
-			activeOpacity={0.85}
-			className="w-12 h-12 rounded-full bg-white/10 items-center justify-center"
-		>
-			<Ionicons
-				name={isSpeakerOut ? "volume-high" : "bluetooth"}
-				size={20}
-				color="#FFFFFF"
-			/>
-		</TouchableOpacity>
+					<TouchableOpacity
+						onPress={() => {
+							const next = !isSpeakerOut;
+							setIsSpeakerOut(next);
+							triggerToast(next ? "🔊 Speaker Phone" : "🎧 Earpiece / Bluetooth");
+						}}
+						activeOpacity={0.85}
+						className="w-12 h-12 rounded-full bg-white/10 items-center justify-center"
+					>
+						<Ionicons
+							name={isSpeakerOut ? "volume-high" : "bluetooth"}
+							size={20}
+							color="#FFFFFF"
+						/>
+					</TouchableOpacity>
 
-		<TouchableOpacity
-			onPress={handleToggleMic}
-			activeOpacity={0.9}
-			className={`w-14 h-14 rounded-full items-center justify-center shadow-lg ${
-				!isMicrophoneEnabled ? "bg-[#1E293B]" : "bg-[#f46b5b]"
-			}`}
-		>
-			<Ionicons
-				name={!isMicrophoneEnabled ? "mic-off" : "mic"}
-				size={26}
-				color="#FFFFFF"
-			/>
-		</TouchableOpacity>
-	</View>
-</View>
-</SafeAreaView>
-);
+					<TouchableOpacity
+						onPress={handleToggleMic}
+						activeOpacity={0.9}
+						className={`w-14 h-14 rounded-full items-center justify-center shadow-lg ${
+							!isMicrophoneEnabled ? "bg-[#1E293B]" : "bg-[#f46b5b]"
+						}`}
+					>
+						<Ionicons
+							name={!isMicrophoneEnabled ? "mic-off" : "mic"}
+							size={26}
+							color="#FFFFFF"
+						/>
+					</TouchableOpacity>
+				</View>
+			</View>
+		</SafeAreaView>
+	);
 }
