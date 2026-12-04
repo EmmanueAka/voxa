@@ -15,6 +15,7 @@ import {
 	Image,
 	Linking,
 	PermissionsAndroid,
+	Permission,
 	Platform,
 	ScrollView,
 	Text,
@@ -76,10 +77,21 @@ export default function LivePrayerRoomScreen() {
 		const setupAudioAndToken = async () => {
 			try {
 				if (Platform.OS === "android") {
-					const granted = await PermissionsAndroid.request(
-						PermissionsAndroid.PERMISSIONS.RECORD_AUDIO
+					const permissionsToRequest: Permission[] = [
+						PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+					];
+					if (Number(Platform.Version) >= 31) {
+						permissionsToRequest.push(
+							PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT
+						);
+					}
+					const results = await PermissionsAndroid.requestMultiple(
+						permissionsToRequest
 					);
-					if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+					if (
+						results[PermissionsAndroid.PERMISSIONS.RECORD_AUDIO] !==
+						PermissionsAndroid.RESULTS.GRANTED
+					) {
 						Alert.alert(
 							"Microphone Permission Needed",
 							"Please allow microphone access in Settings to join the prayer stage."
@@ -87,7 +99,27 @@ export default function LivePrayerRoomScreen() {
 					}
 				}
 
+				// Configure loudspeaker by default for both Android & iOS
+				await AudioSession.configureAudio({
+					android: {
+						preferredOutputList: ["speaker", "bluetooth", "headset", "earpiece"],
+						audioTypeOptions: {
+							manageAudioFocus: true,
+							audioMode: "inCommunication",
+							audioFocusMode: "gain",
+							audioStreamType: "voiceCall",
+							audioAttributesUsageType: "voiceCommunication",
+							audioAttributesContentType: "speech",
+						},
+					},
+					ios: {
+						defaultOutput: "speaker",
+					},
+				});
+
 				await AudioSession.startAudioSession();
+				await AudioSession.selectAudioOutput("speaker").catch(() => {});
+
 				const identity =
 					session?.phone_number || "guest-" + Date.now().toString(36);
 				const displayName = session?.display_name || "Sanctuary Member";
