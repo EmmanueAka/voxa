@@ -1,5 +1,5 @@
 // services/authApi.ts
-import {UpdateProfilePayload} from "../types";
+import { UpdateProfilePayload } from '../types';
 
 export const API_BASE_URL = 'https://voxa-backend-xg9i.onrender.com';
 
@@ -19,6 +19,13 @@ export interface VerifyAuthResponse {
 	joined_circles?: string[];
 }
 
+export interface RestoreSessionResponse {
+	authenticated: boolean;
+	phone_number: string;
+	display_name?: string | null;
+	low_bandwidth?: boolean;
+	joined_circles?: string[];
+}
 
 export async function requestVerification(
 	phoneNumber: string,
@@ -72,15 +79,38 @@ export async function checkVerificationStatus(
 	return res.json();
 }
 
+export async function restoreUserSession(
+	phoneNumber: string,
+	authToken: string
+): Promise<RestoreSessionResponse | null> {
+	const res = await fetch(`${API_BASE_URL}/auth/restore-session`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({
+			phone_number: phoneNumber.trim().replace(/\s+/g, ''),
+			auth_token: authToken.trim(),
+		}),
+	});
+
+	if (res.status === 401) {
+		throw new Error('UNAUTHORIZED');
+	}
+
+	if (!res.ok) {
+		return null;
+	}
+
+	return res.json();
+}
 
 export async function updateUserProfile(
 	payload: UpdateProfilePayload,
 	authToken: string
-){
+) {
 	const response = await fetch(`${API_BASE_URL}/users/profile`, {
 		method: 'POST',
 		headers: {
-			'Content-Type' : 'application/json',
+			'Content-Type': 'application/json',
 			Authorization: `Bearer ${authToken}`,
 		},
 		body: JSON.stringify(payload),
@@ -90,4 +120,22 @@ export async function updateUserProfile(
 		throw new Error(err.detail || 'Failed to update profile');
 	}
 	return response.json();
+}
+
+export async function saveUserPushToken(
+	phoneNumber: string,
+	expoPushToken: string,
+	authToken: string
+): Promise<void> {
+	await fetch(`${API_BASE_URL}/users/push-token`, {
+		method: 'POST',
+		headers: {
+			'Content-Type': 'application/json',
+			Authorization: `Bearer ${authToken}`,
+		},
+		body: JSON.stringify({
+			phone_number: phoneNumber.trim().replace(/\s+/g, ''),
+			expo_push_token: expoPushToken.trim(),
+		}),
+	}).catch(() => {});
 }

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
@@ -15,15 +15,18 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
+	fetchLiveRooms,
+	requestJoinRoom,
+	searchServerRooms,
+} from "../../constants/roomsApi";
+import {
 	CachedPrayerRoom,
 	completeUserProfile,
 	getCachedRooms,
 	getParsedCircles,
 	getUserSession,
 } from "../../db/sqlite";
-import {API_BASE_URL, updateUserProfile} from "../../services/authApi";
-import {fetchLiveRooms} from "../../constants/roomsApi";
-
+import { API_BASE_URL, updateUserProfile } from "../../services/authApi";
 
 const DEFAULT_DIRECTORY = [
 	"Morning Prayer Circle",
@@ -35,14 +38,19 @@ const DEFAULT_DIRECTORY = [
 export default function CirclesScreen() {
 	const [joinedCircles, setJoinedCircles] = useState<string[]>([]);
 	const [liveRooms, setLiveRooms] = useState<CachedPrayerRoom[]>([]);
+	const [searchedRooms, setSearchedRooms] = useState<CachedPrayerRoom[]>([]);
+	const [searchingRooms, setSearchingRooms] = useState(false);
+	const [appliedRoomIds, setAppliedRoomIds] = useState<string[]>([]);
 	const [searchQuery, setSearchQuery] = useState("");
 	const [userName, setUserName] = useState("Member");
+	const [userPhone, setUserPhone] = useState("");
 	const [syncing, setSyncing] = useState(false);
 	const [refreshing, setRefreshing] = useState(false);
 
 	const loadData = async () => {
 		const session = getUserSession();
 		if (session?.display_name) setUserName(session.display_name);
+		if (session?.phone_number) setUserPhone(session.phone_number);
 		setJoinedCircles(getParsedCircles());
 		setLiveRooms(getCachedRooms());
 
@@ -58,17 +66,39 @@ export default function CirclesScreen() {
 		}, [])
 	);
 
+	// Debounced database search for rooms whenever searchQuery changes
+	useEffect(() => {
+		const trimmed = searchQuery.trim();
+		if (!trimmed) {
+			setSearchedRooms([]);
+			setSearchingRooms(false);
+			return;
+		}
+
+		setSearchingRooms(true);
+		const timer = setTimeout(async () => {
+			try {
+				const results = await searchServerRooms(trimmed);
+				setSearchedRooms(results);
+			} finally {
+				setSearchingRooms(false);
+			}
+		}, 300);
+
+		return () => clearTimeout(timer);
+	}, [searchQuery]);
+
 	const onRefresh = async () => {
 		setRefreshing(true);
 		await loadData();
 		setRefreshing(false);
 	};
+
 	const syncCirclesEverywhere = async (updated: string[]) => {
 		setJoinedCircles(updated);
 		const session = getUserSession();
 		if (!session) return;
 
-		// 1. Save immediately in local SQLite
 		completeUserProfile(
 			session.display_name || "Member",
 			session.avatar_uri ?? undefined,
@@ -76,7 +106,6 @@ export default function CirclesScreen() {
 			updated
 		);
 
-		// 2. Sync to FastAPI database
 		setSyncing(true);
 		try {
 			const token =
@@ -95,7 +124,6 @@ export default function CirclesScreen() {
 				);
 			}
 		} catch {
-			// Saved locally; will sync when online
 		} finally {
 			setSyncing(false);
 		}
@@ -124,6 +152,40 @@ export default function CirclesScreen() {
 		setSearchQuery("");
 	};
 
+	const handleApplyToJoinRoom = async (room: CachedPrayerRoom) => {
+		try {
+			const session = getUserSession();
+			const authToken =
+				(await SecureStore.getItemAsync("voxa_auth_token")) ||
+				session?.auth_token ||
+				"";
+
+			if (!authToken) {
+				throw new Error("Session expired. Please sign in again.");
+			}
+
+			await requestJoinRoom(room.id, userPhone, userName, authToken);
+			setAppliedRoomIds((prev) => Array.from(new Set([...prev, room.id])));
+
+			if (room.status === "live") {
+				router.push({
+					pathname: "/room/[id]",
+					params: {
+						id: room.id,
+						title: room.title,
+						host: room.host,
+						circle: room.circle,
+						hostPhone: room.hostPhone || "",
+						isHost: room.hostPhone === userPhone ? "1" : "0",
+					},
+				});
+			}
+		} catch (err: any) {
+			console.error("Join request error:", err);
+			// Optional: show toast or alert with err.message
+		}
+	};
+
 	const handleInviteCircleWhatsApp = async (circleName: string) => {
 		const slug = circleName
 			.toLowerCase()
@@ -137,7 +199,10 @@ export default function CirclesScreen() {
 		try {
 			await Linking.openURL(`whatsapp://send?text=${msg}`);
 		} catch {
-			Alert.alert("WhatsApp Not Found", "Could not open WhatsApp on this device.");
+			Alert.alert(
+				"WhatsApp Not Found",
+				"Could not open WhatsApp on this device."
+			);
 		}
 	};
 
@@ -163,7 +228,7 @@ export default function CirclesScreen() {
 				<View>
 					<View className="flex-row items-center gap-2">
 						<Text className="text-[19px] font-bold text-white">
-							Prayer Circles
+							Search &amp; Circles
 						</Text>
 						{syncing && <ActivityIndicator size="small" color="#f46b5b" />}
 					</View>
@@ -189,7 +254,7 @@ export default function CirclesScreen() {
 				contentContainerStyle={{ padding: 20, paddingBottom: 110, gap: 16 }}
 				showsVerticalScrollIndicator={false}
 			>
-				{/* Search or Create Circle Input */}
+				{/* Search Rooms or Create Circle Input */}
 				<View className="flex-row items-center bg-white border border-[#dce9ff] rounded-2xl px-3.5 py-2.5">
 					<Ionicons
 						name="search"
@@ -200,19 +265,113 @@ export default function CirclesScreen() {
 					<TextInput
 						value={searchQuery}
 						onChangeText={setSearchQuery}
-						placeholder="Search or create a church / cell group..."
+						placeholder="Search live rooms, hosts, or circles..."
 						placeholderTextColor="#555f73"
 						className="flex-1 text-[14px] text-[#0b1c30]"
 					/>
+					{trimmed.length > 0 && (
+						<TouchableOpacity
+							onPress={() => setSearchQuery("")}
+							className="mr-2"
+						>
+							<Ionicons name="close-circle" size={18} color="#94a3b8" />
+						</TouchableOpacity>
+					)}
 					{trimmed.length >= 3 && (
 						<TouchableOpacity
 							onPress={handleCreateCircle}
 							className="px-3 py-1.5 rounded-full bg-[#f46b5b]"
 						>
-							<Text className="text-[11px] font-bold text-white">+ Create</Text>
+							<Text className="text-[11px] font-bold text-white">+ Circle</Text>
 						</TouchableOpacity>
 					)}
 				</View>
+
+				{/* Live & Scheduled Rooms Search Results from Database */}
+				{trimmed.length > 0 && (
+					<View className="gap-3">
+						<View className="flex-row items-center justify-between">
+							<Text className="text-[16px] font-bold text-[#0b1c30]">
+								Matching Prayer Rooms
+							</Text>
+							{searchingRooms && (
+								<ActivityIndicator size="small" color="#f46b5b" />
+							)}
+						</View>
+
+						{!searchingRooms && searchedRooms.length === 0 ? (
+							<View className="p-4 rounded-2xl bg-white border border-[#dce9ff]">
+								<Text className="text-[13px] text-[#555f73]">
+									No rooms found matching "{trimmed}".
+								</Text>
+							</View>
+						) : (
+							searchedRooms.map((room) => {
+								const isApplied = appliedRoomIds.includes(room.id);
+								const isLive = room.status === "live";
+
+								return (
+									<View
+										key={room.id}
+										className="p-4 rounded-2xl bg-white border border-[#dce9ff]"
+									>
+										<View className="flex-row items-center justify-between mb-1.5">
+											<View className="flex-row items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#eff4ff]">
+												<View
+													className={`w-2 h-2 rounded-full ${
+														isLive ? "bg-[#f46b5b]" : "bg-[#0b1c30]"
+													}`}
+												/>
+												<Text className="text-[10px] font-bold text-[#0b1c30] uppercase">
+													{isLive
+														? `LIVE • ${room.listeners} LISTENING`
+														: room.scheduleLabel || "SCHEDULED"}
+												</Text>
+											</View>
+											<Text className="text-[11px] text-[#555f73]">
+												{room.circle}
+											</Text>
+										</View>
+
+										<Text className="text-[16px] font-bold text-[#0b1c30]">
+											{room.title}
+										</Text>
+										<Text className="text-[12px] text-[#58413e] mt-0.5">
+											Host: {room.host}
+										</Text>
+
+										<TouchableOpacity
+											onPress={() => handleApplyToJoinRoom(room)}
+											activeOpacity={0.85}
+											className={`mt-3 py-2.5 rounded-full flex-row items-center justify-center gap-1.5 ${
+												isApplied ? "bg-[#128C7E]" : "bg-[#f46b5b]"
+											}`}
+										>
+											<Ionicons
+												name={
+													isApplied
+														? "checkmark-circle"
+														: isLive
+															? "headset"
+															: "hand-right"
+												}
+												size={15}
+												color="#FFFFFF"
+											/>
+											<Text className="text-white text-[12px] font-bold">
+												{isApplied
+													? "Request Sent • Enter Room"
+													: isLive
+														? "Apply & Drop In"
+														: "Apply to Join Watch"}
+											</Text>
+										</TouchableOpacity>
+									</View>
+								);
+							})
+						)}
+					</View>
+				)}
 
 				{/* Joined Circles */}
 				<View className="gap-3">

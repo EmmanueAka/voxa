@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
 	View,
 	Text,
@@ -12,8 +12,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as SecureStore from 'expo-secure-store';
-import {clearUserSession, completeUserProfile, markUserVerified} from '../../db/sqlite';
-import { checkVerificationStatus, requestVerification, verifySixDigitCode } from '../../services/authApi';
+import {
+	clearUserSession,
+	completeUserProfile,
+	markUserVerified,
+} from '../../db/sqlite';
+import {
+	checkVerificationStatus,
+	requestVerification,
+	verifySixDigitCode,
+} from '../../services/authApi';
 
 const KEYPAD_KEYS = [
 	{ digit: '1', letters: ' ' },
@@ -48,6 +56,7 @@ const VerificationCode = () => {
 	const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
 	const [loading, setLoading] = useState(false);
 	const [secondsLeft, setSecondsLeft] = useState(45);
+	const isCompletingRef = useRef(false);
 
 	const activeIndex = digits.findIndex((d) => d === '');
 
@@ -65,11 +74,12 @@ const VerificationCode = () => {
 		if (activeChannel !== 'whatsapp' || !phone) return;
 
 		const interval = setInterval(async () => {
+			if (isCompletingRef.current) return;
 			try {
 				const data = await checkVerificationStatus(phone);
 				if (data.verified && data.auth_token) {
 					clearInterval(interval);
-					await completeVerification({...data, auth_token: data.auth_token});
+					await completeVerification({ ...data, auth_token: data.auth_token });
 				}
 			} catch {
 				// Keep polling silently
@@ -85,30 +95,60 @@ const VerificationCode = () => {
 		low_bandwidth?: boolean;
 		joined_circles?: string[];
 	}) => {
-		await SecureStore.setItemAsync('voxa_auth_token', data.auth_token);
-		markUserVerified(data.auth_token);
+		if (isCompletingRef.current) return;
+		isCompletingRef.current = true;
 
-		if (data.display_name) {
-			completeUserProfile(
-				data.display_name,
-				undefined,
-				data.low_bandwidth ?? true,
-				data.joined_circles ?? []
-			);
-			router.replace('/(tabs)/home');
-		} else {
-			router.replace('/(onboarding)/profile-setup');
+		try {
+			await SecureStore.setItemAsync('voxa_auth_token', data.auth_token);
+			markUserVerified(data.auth_token);
+
+			const existingName = (data.display_name || '').trim();
+			if (existingName.length > 0) {
+				// Returning user: restore existing profile and skip profile-setup
+				completeUserProfile(
+					existingName,
+					undefined,
+					data.low_bandwidth ?? true,
+					data.joined_circles ?? []
+				);
+				router.replace('/(tabs)/home');
+			} else {
+				// New user: proceed to profile setup
+				router.replace('/(onboarding)/profile-setup');
+			}
+		} catch (err) {
+			isCompletingRef.current = false;
+			throw err;
 		}
 	};
-
 
 	const handleGoBack = async () => {
 		await clearUserSession();
 		router.replace('/(onboarding)/send-verification');
 	};
 
+	const submitCode = async (codeToVerify: string) => {
+		if (codeToVerify.length < 6) {
+			Alert.alert('Incomplete Code', 'Please enter all 6 digits.');
+			return;
+		}
+		if (loading || isCompletingRef.current) return;
+
+		setLoading(true);
+		try {
+			const res = await verifySixDigitCode(phone, codeToVerify);
+			if (res.verified && res.auth_token) {
+				await completeVerification({ ...res, auth_token: res.auth_token });
+			}
+		} catch (err: any) {
+			Alert.alert('Verification Failed', err?.message || 'Invalid code');
+		} finally {
+			setLoading(false);
+		}
+	};
+
 	const handleKeypadPress = (key: string) => {
-		if (key === 'waveform') return;
+		if (key === 'waveform' || loading) return;
 
 		if (key === 'backspace') {
 			const lastFilledIndex = [...digits]
@@ -128,27 +168,16 @@ const VerificationCode = () => {
 			const updated = [...digits];
 			updated[activeIndex] = key;
 			setDigits(updated);
+
+			// Auto-submit once the 6th digit is entered
+			if (activeIndex === 5) {
+				void submitCode(updated.join(''));
+			}
 		}
 	};
 
-	const handleVerifySubmit = async () => {
-		const code = digits.join('');
-		if (code.length < 6) {
-			Alert.alert('Incomplete Code', 'Please enter all 6 digits.');
-			return;
-		}
-
-		setLoading(true);
-		try {
-			const res = await verifySixDigitCode(phone, code);
-			if (res.verified) {
-				await completeVerification({...res, auth_token: res.auth_token});
-			}
-		} catch (err: any) {
-			Alert.alert('Verification Failed', err?.message || 'Invalid code');
-		} finally {
-			setLoading(false);
-		}
+	const handleVerifySubmit = () => {
+		void submitCode(digits.join(''));
 	};
 
 	const handleResendSms = async () => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
 	View,
 	Text,
@@ -10,11 +10,20 @@ import {
 	Easing,
 } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import * as SecureStore from 'expo-secure-store';
 import { icons } from '../../constants';
 import CustomButtons from '../../components/CustomButtons';
 import { router } from 'expo-router';
+import {
+	completeUserProfile,
+	getUserSession,
+	markUserVerified,
+} from '../../db/sqlite';
+import { API_BASE_URL } from '../../services/authApi';
 
 const Welcome = () => {
+	const [checkingSession, setCheckingSession] = useState(false);
+
 	// 1. Continuous Ambient Animations
 	const spinAnim = useRef(new Animated.Value(0)).current;
 	const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -52,7 +61,7 @@ const Welcome = () => {
 			Animated.timing(spinAnim, {
 				toValue: 1,
 				duration: 24000,
-				easing: Easing. circle,
+				easing: Easing.circle,
 				useNativeDriver: true,
 			})
 		).start();
@@ -133,8 +142,60 @@ const Welcome = () => {
 		Animated.stagger(110, entranceAnimations).start();
 	}, []);
 
+	const handleGetStarted = async () => {
+		if (checkingSession) return;
+		setCheckingSession(true);
+
+		try {
+			const session = getUserSession();
+			const storedToken = await SecureStore.getItemAsync('voxa_auth_token');
+			const token = storedToken || session?.auth_token;
+
+			if (session?.phone_number && token) {
+				// 1. Try restoring latest profile from FastAPI backend
+				try {
+					const res = await fetch(`${API_BASE_URL}/auth/restore-session`, {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({
+							phone_number: session.phone_number,
+							auth_token: token,
+						}),
+					});
+
+					if (res.ok) {
+						const data = await res.json();
+						markUserVerified(token);
+
+						if (data.display_name) {
+							completeUserProfile(
+								data.display_name,
+								undefined,
+								data.low_bandwidth ?? true,
+								data.joined_circles ?? []
+							);
+							router.replace('/(tabs)/home');
+							return;
+						}
+					}
+				} catch {
+					// Offline fallback: use existing local SQLite profile if verified
+					if (session.is_verified === 1 && session.display_name) {
+						router.replace('/(tabs)/home');
+						return;
+					}
+				}
+			}
+
+			// 2. No active session found -> proceed to phone verification
+			router.push('/(onboarding)/send-verification');
+		} finally {
+			setCheckingSession(false);
+		}
+	};
+
 	const spin = spinAnim.interpolate({
-		inputRange:[0, 1],
+		inputRange: [0, 1],
 		outputRange: ['0deg', '360deg'],
 	});
 
@@ -320,8 +381,8 @@ const Welcome = () => {
 					{/* Bottom Interactive CTA Section */}
 					<View className="mt-6 items-center gap-3">
 						<CustomButtons
-							onPress={() => router.push('/(onboarding)/send-verification')}
-							title="Get Started"
+							onPress={handleGetStarted}
+							title={checkingSession ? 'Checking Account...' : 'Get Started'}
 						/>
 
 						{/* Sign In Link */}
@@ -330,7 +391,7 @@ const Welcome = () => {
 								Already have an account?
 							</Text>
 							<TouchableOpacity
-								onPress={() => router.push('/(onboarding)/profile-setup')}
+								onPress={handleGetStarted}
 								activeOpacity={0.7}
 							>
 								<Text className="text-[14px] font-semibold text-[#004328]">

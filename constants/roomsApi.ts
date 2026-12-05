@@ -2,24 +2,39 @@
 import { CachedPrayerRoom, LocalActivityItem } from '../db/sqlite';
 import { API_BASE_URL } from '../services/authApi';
 
+function authHeaders(authToken?: string): Record<string, string> {
+	const headers: Record<string, string> = {
+		'Content-Type': 'application/json',
+	};
+	if (authToken) {
+		headers['Authorization'] = `Bearer ${authToken}`;
+	}
+	return headers;
+}
+
 export async function fetchLiveRooms(): Promise<CachedPrayerRoom[]> {
 	const res = await fetch(`${API_BASE_URL}/rooms`);
 	if (!res.ok) throw new Error('Failed to fetch rooms');
 	return res.json();
 }
 
-export async function createServerRoom(payload: {
-	title: string;
-	host_name: string;
-	host_phone: string;
-	topic: string;
-	circle: string;
-	host_moderation: boolean;
-	low_bandwidth: boolean;
-}): Promise<CachedPrayerRoom> {
+export async function createServerRoom(
+	payload: {
+		title: string;
+		host_name: string;
+		host_phone: string;
+		topic: string;
+		circle: string;
+		host_moderation: boolean;
+		low_bandwidth: boolean;
+		status?: 'live' | 'scheduled';
+		schedule_label?: string;
+	},
+	authToken: string
+): Promise<CachedPrayerRoom> {
 	const res = await fetch(`${API_BASE_URL}/rooms/create`, {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
+		headers: authHeaders(authToken),
 		body: JSON.stringify(payload),
 	});
 	if (!res.ok) {
@@ -31,6 +46,56 @@ export async function createServerRoom(payload: {
 		throw new Error(msg);
 	}
 	return res.json();
+}
+
+export async function searchServerRooms(
+	query: string
+): Promise<CachedPrayerRoom[]> {
+	const res = await fetch(
+		`${API_BASE_URL}/rooms/search?q=${encodeURIComponent(query)}`
+	);
+	if (!res.ok) return [];
+	return res.json();
+}
+
+export async function requestJoinRoom(
+	roomId: string,
+	requesterPhone: string,
+	requesterName: string,
+	authToken: string
+): Promise<void> {
+	const res = await fetch(
+		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/request-join`,
+		{
+			method: 'POST',
+			headers: authHeaders(authToken),
+			body: JSON.stringify({
+				requester_phone: requesterPhone,
+				requester_name: requesterName,
+			}),
+		}
+	);
+	if (!res.ok) {
+		const err = await res.json().catch(() => ({}));
+		throw new Error(err.detail || 'Could not send join request');
+	}
+}
+
+export async function startScheduledRoom(
+	roomId: string,
+	authToken: string
+): Promise<void> {
+	const res = await fetch(
+		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/go-live`,
+		{
+			method: 'POST',
+			headers: authHeaders(authToken),
+		}
+	);
+	if (!res.ok) {
+		const err = await res.json().catch(() => ({}));
+		throw new Error(err.detail || 'Could not start scheduled prayer room');
+	}
 }
 
 export async function incrementRoomListener(
@@ -56,15 +121,20 @@ export async function fetchRoomStatus(
 	return res.json();
 }
 
-export async function endServerRoom(roomId: string): Promise<void> {
+export async function endServerRoom(
+	roomId: string,
+	authToken: string
+): Promise<void> {
 	const res = await fetch(
 		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/end`,
 		{
 			method: 'POST',
+			headers: authHeaders(authToken),
 		}
 	);
 	if (!res.ok) {
-		throw new Error('Could not end prayer room on server');
+		const err = await res.json().catch(() => ({}));
+		throw new Error(err.detail || 'Could not end prayer room on server');
 	}
 }
 
@@ -123,13 +193,14 @@ export async function fetchRoomAudioToken(
 	roomId: string,
 	identity: string,
 	name: string,
-	canPublish: boolean
+	canPublish: boolean,
+	authToken: string
 ): Promise<{ token: string; url: string }> {
 	const res = await fetch(
 		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/token`,
 		{
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: authHeaders(authToken),
 			body: JSON.stringify({
 				participant_identity: identity,
 				participant_name: name,
@@ -149,13 +220,14 @@ export async function fetchRoomAudioToken(
 export async function grantStagePermission(
 	roomId: string,
 	participantIdentity: string,
-	canPublish: boolean
+	canPublish: boolean,
+	authToken: string
 ): Promise<void> {
 	const res = await fetch(
 		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/grant-stage`,
 		{
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: authHeaders(authToken),
 			body: JSON.stringify({
 				participant_identity: participantIdentity,
 				can_publish: canPublish,
@@ -168,7 +240,9 @@ export async function grantStagePermission(
 		const msg =
 			typeof err.detail === 'string'
 				? err.detail
-				: JSON.stringify(err.detail || 'Could not grant stage microphone permission');
+				: JSON.stringify(
+					err.detail || 'Could not grant stage microphone permission'
+				);
 		throw new Error(msg);
 	}
 }
