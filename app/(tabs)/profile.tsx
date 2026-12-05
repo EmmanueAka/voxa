@@ -5,7 +5,9 @@ import { useCallback, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
+	FlatList,
 	Image,
+	Modal,
 	ScrollView,
 	Text,
 	TouchableOpacity,
@@ -13,24 +15,38 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getAudioCodecConfig } from "../../constants/audioConfig";
+import { fetchRoomHistory } from "../../constants/roomsApi";
 import {
+	CachedPrayerRoom,
 	clearUserSession,
 	getParsedCircles,
 	getUserSession,
+	updateLowBandwidthSetting,
 	UserSession,
-	updateLowBandwidthSetting
 } from "../../db/sqlite";
 import { updateUserProfile } from "../../services/authApi";
 
 export default function ProfileTabScreen() {
 	const [session, setSession] = useState<UserSession | null>(null);
 	const [circles, setCircles] = useState<string[]>([]);
+	const [pastRooms, setPastRooms] = useState<CachedPrayerRoom[]>([]);
+	const [loadingHistory, setLoadingHistory] = useState(false);
+	const [historyModalVisible, setHistoryModalVisible] = useState(false);
 	const [syncing, setSyncing] = useState(false);
 
 	useFocusEffect(
 		useCallback(() => {
-			setSession(getUserSession());
+			const currentSession = getUserSession();
+			setSession(currentSession);
 			setCircles(getParsedCircles());
+
+			if (currentSession?.phone_number) {
+				setLoadingHistory(true);
+				fetchRoomHistory(currentSession.phone_number)
+					.then((history) => setPastRooms(history))
+					.catch(() => {})
+					.finally(() => setLoadingHistory(false));
+			}
 		}, [])
 	);
 
@@ -67,6 +83,7 @@ export default function ProfileTabScreen() {
 			setSyncing(false);
 		}
 	};
+
 	const handleSignOut = () => {
 		Alert.alert(
 			"Sign Out of Voxa",
@@ -85,6 +102,18 @@ export default function ProfileTabScreen() {
 		);
 	};
 
+	const formatHistoryDate = (isoDate?: string) => {
+		if (!isoDate) return "";
+		try {
+			return new Date(isoDate).toLocaleDateString(undefined, {
+				month: "short",
+				day: "numeric",
+				year: "numeric",
+			});
+		} catch {
+			return "";
+		}
+	};
 	return (
 		<SafeAreaView className="flex-1 bg-[#f8f9ff]" edges={["top"]}>
 			{/* Top Midnight Navy Header */}
@@ -142,6 +171,7 @@ export default function ProfileTabScreen() {
 						</Text>
 					</View>
 				</View>
+
 				{/* Low-Bandwidth Opus Audio Engine Card */}
 				<View className="p-4 rounded-2xl bg-[#eff4ff] border border-[#dce9ff]">
 					<View className="flex-row items-center justify-between gap-2">
@@ -217,6 +247,60 @@ export default function ProfileTabScreen() {
 					</View>
 				</View>
 
+				{/* Past Prayer Watches History */}
+				<View className="p-4 rounded-2xl bg-white border border-[#e5eeff]">
+					<View className="flex-row items-center justify-between mb-2.5">
+						<View className="flex-row items-center gap-2">
+							<Text className="text-[14px] font-bold text-[#0b1c30]">
+								Past Prayer Watches ({pastRooms.length})
+							</Text>
+							{loadingHistory && (
+								<ActivityIndicator size="small" color="#f46b5b" />
+							)}
+						</View>
+
+						{pastRooms.length > 5 && (
+							<TouchableOpacity onPress={() => setHistoryModalVisible(true)}>
+								<Text className="text-[12px] font-semibold text-[#aa352a]">
+									View All
+								</Text>
+							</TouchableOpacity>
+						)}
+					</View>
+
+					{!loadingHistory && pastRooms.length === 0 ? (
+						<Text className="text-[12px] text-[#58413e]">
+							Your completed prayer rooms will appear here once ended.
+						</Text>
+					) : (
+						<View className="gap-2.5">
+							{pastRooms.slice(0, 5).map((room) => (
+								<View
+									key={room.id}
+									className="p-3 rounded-xl bg-[#f8f9ff] border border-[#dce9ff] flex-row items-center justify-between"
+								>
+									<View className="flex-1 pr-2">
+										<Text
+											className="text-[13px] font-bold text-[#0b1c30]"
+											numberOfLines={1}
+										>
+											{room.title}
+										</Text>
+										<Text className="text-[11px] text-[#555f73] mt-0.5">
+											{room.circle} • {room.listeners} listeners
+										</Text>
+									</View>
+									<View className="px-2.5 py-1 rounded-full bg-[#e5eeff]">
+										<Text className="text-[10px] font-bold text-[#0b1c30] uppercase">
+											Ended
+										</Text>
+									</View>
+								</View>
+							))}
+						</View>
+					)}
+				</View>
+
 				{/* Account Actions */}
 				<TouchableOpacity
 					onPress={() => router.push("/(onboarding)/profile-setup")}
@@ -243,6 +327,62 @@ export default function ProfileTabScreen() {
 					</Text>
 				</TouchableOpacity>
 			</ScrollView>
+
+			{/* Full History Modal */}
+			<Modal
+				visible={historyModalVisible}
+				animationType="slide"
+				presentationStyle="pageSheet"
+				onRequestClose={() => setHistoryModalVisible(false)}
+			>
+				<SafeAreaView className="flex-1 bg-[#f8f9ff]" edges={["top", "bottom"]}>
+					<View className="h-16 px-5 bg-[#1A2436] flex-row items-center justify-between">
+						<View>
+							<Text className="text-[18px] font-bold text-white">
+								All Past Prayer Watches
+							</Text>
+							<Text className="text-[11px] font-semibold text-[#dce9ff] uppercase tracking-wider">
+								{pastRooms.length} Completed Sessions
+							</Text>
+						</View>
+						<TouchableOpacity
+							onPress={() => setHistoryModalVisible(false)}
+							className="w-9 h-9 rounded-full bg-white/15 items-center justify-center"
+						>
+							<Ionicons name="close" size={20} color="#FFFFFF" />
+						</TouchableOpacity>
+					</View>
+
+					<FlatList
+						data={pastRooms}
+						keyExtractor={(item) => item.id}
+						contentContainerStyle={{ padding: 20, gap: 12 }}
+						renderItem={({ item }) => (
+							<View className="p-4 rounded-2xl bg-white border border-[#dce9ff] flex-row items-center justify-between">
+								<View className="flex-1 pr-3">
+									<Text className="text-[15px] font-bold text-[#0b1c30]">
+										{item.title}
+									</Text>
+									<Text className="text-[12px] text-[#58413e] mt-0.5">
+										{item.circle} • Host: {item.host}
+									</Text>
+									<Text className="text-[11px] text-[#555f73] mt-1">
+										{item.listeners} listeners
+										{item.createdAt
+											? ` • ${formatHistoryDate(item.createdAt)}`
+											: ""}
+									</Text>
+								</View>
+								<View className="px-3 py-1 rounded-full bg-[#e5eeff]">
+									<Text className="text-[10px] font-bold text-[#0b1c30] uppercase">
+										Ended
+									</Text>
+								</View>
+							</View>
+						)}
+					/>
+				</SafeAreaView>
+			</Modal>
 		</SafeAreaView>
 	);
 }

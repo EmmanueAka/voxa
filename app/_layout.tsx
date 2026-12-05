@@ -13,7 +13,7 @@ import {
   getUserSession,
   initDatabase,
 } from "../db/sqlite";
-import { API_BASE_URL, saveUserPushToken } from "../services/authApi";
+import { restoreUserSession, saveUserPushToken } from "../services/authApi";
 import "./global.css";
 
 if (Platform.OS !== "web") {
@@ -43,7 +43,7 @@ async function registerPushTokenWithServer(
       await Notifications.setNotificationChannelAsync("prayer-rooms", {
         name: "Prayer Rooms",
         importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern:[0, 250, 250, 250],
+        vibrationPattern:[0, 255, 255, 255],
         lightColor: "#f46b5b",
         sound: "default",
       });
@@ -172,31 +172,35 @@ export default function RootLayout() {
             (await SecureStore.getItemAsync("voxa_auth_token")) ||
             session.auth_token;
 
-        if (storedToken) {
-          registerPushTokenWithServer(session.phone_number, storedToken);
-        }
-
-        const res = await fetch(`${API_BASE_URL}/auth/restore-session`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            phone_number: session.phone_number,
-            auth_token: storedToken,
-          }),
-        });
-
-        if (res.status === 401) {
+        if (!storedToken) {
           await clearUserSession();
           router.replace("/(onboarding)/send-verification");
-        } else if (res.ok) {
-          const data = await res.json();
-          if (data.display_name) {
+          return;
+        }
+
+        registerPushTokenWithServer(session.phone_number, storedToken);
+
+        try {
+          const data = await restoreUserSession(
+              session.phone_number,
+              storedToken
+          );
+
+          if (data?.display_name) {
             completeUserProfile(
                 data.display_name,
                 undefined,
                 data.low_bandwidth ?? true,
                 data.joined_circles ?? []
             );
+          }
+        } catch (err: any) {
+          if (err?.message === "UNAUTHORIZED") {
+            await clearUserSession();
+            await SecureStore.deleteItemAsync("voxa_auth_token").catch(
+                () => {}
+            );
+            router.replace("/(onboarding)/send-verification");
           }
         }
       } catch (networkErr) {

@@ -1,13 +1,31 @@
 // constants/roomsApi.ts
-import { CachedPrayerRoom, LocalActivityItem } from '../db/sqlite';
+import * as SecureStore from 'expo-secure-store';
+import { CachedPrayerRoom, getUserSession, LocalActivityItem } from '../db/sqlite';
 import { API_BASE_URL } from '../services/authApi';
 
-function authHeaders(authToken?: string): Record<string, string> {
+async function getStoredAuthToken(explicitToken?: string): Promise<string> {
+	if (explicitToken && explicitToken.trim()) {
+		return explicitToken.trim();
+	}
+	const secureToken = await SecureStore.getItemAsync('voxa_auth_token').catch(
+		() => null
+	);
+	if (secureToken && secureToken.trim()) {
+		return secureToken.trim();
+	}
+	const session = getUserSession();
+	return session?.auth_token?.trim() || '';
+}
+
+async function authHeaders(
+	explicitToken?: string
+): Promise<Record<string, string>> {
+	const token = await getStoredAuthToken(explicitToken);
 	const headers: Record<string, string> = {
 		'Content-Type': 'application/json',
 	};
-	if (authToken) {
-		headers['Authorization'] = `Bearer ${authToken}`;
+	if (token) {
+		headers['Authorization'] = `Bearer ${token}`;
 	}
 	return headers;
 }
@@ -30,11 +48,11 @@ export async function createServerRoom(
 		status?: 'live' | 'scheduled';
 		schedule_label?: string;
 	},
-	authToken: string
+	authToken?: string
 ): Promise<CachedPrayerRoom> {
 	const res = await fetch(`${API_BASE_URL}/rooms/create`, {
 		method: 'POST',
-		headers: authHeaders(authToken),
+		headers: await authHeaders(authToken),
 		body: JSON.stringify(payload),
 	});
 	if (!res.ok) {
@@ -62,13 +80,13 @@ export async function requestJoinRoom(
 	roomId: string,
 	requesterPhone: string,
 	requesterName: string,
-	authToken: string
+	authToken?: string
 ): Promise<void> {
 	const res = await fetch(
 		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/request-join`,
 		{
 			method: 'POST',
-			headers: authHeaders(authToken),
+			headers: await authHeaders(authToken),
 			body: JSON.stringify({
 				requester_phone: requesterPhone,
 				requester_name: requesterName,
@@ -83,13 +101,13 @@ export async function requestJoinRoom(
 
 export async function startScheduledRoom(
 	roomId: string,
-	authToken: string
+	authToken?: string
 ): Promise<void> {
 	const res = await fetch(
 		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/go-live`,
 		{
 			method: 'POST',
-			headers: authHeaders(authToken),
+			headers: await authHeaders(authToken),
 		}
 	);
 	if (!res.ok) {
@@ -123,13 +141,13 @@ export async function fetchRoomStatus(
 
 export async function endServerRoom(
 	roomId: string,
-	authToken: string
+	authToken?: string
 ): Promise<void> {
 	const res = await fetch(
 		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/end`,
 		{
 			method: 'POST',
-			headers: authHeaders(authToken),
+			headers: await authHeaders(authToken),
 		}
 	);
 	if (!res.ok) {
@@ -194,13 +212,13 @@ export async function fetchRoomAudioToken(
 	identity: string,
 	name: string,
 	canPublish: boolean,
-	authToken: string
+	authToken?: string
 ): Promise<{ token: string; url: string }> {
 	const res = await fetch(
 		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/token`,
 		{
 			method: 'POST',
-			headers: authHeaders(authToken),
+			headers: await authHeaders(authToken),
 			body: JSON.stringify({
 				participant_identity: identity,
 				participant_name: name,
@@ -221,13 +239,13 @@ export async function grantStagePermission(
 	roomId: string,
 	participantIdentity: string,
 	canPublish: boolean,
-	authToken: string
+	authToken?: string
 ): Promise<void> {
 	const res = await fetch(
 		`${API_BASE_URL}/rooms/${encodeURIComponent(roomId)}/grant-stage`,
 		{
 			method: 'POST',
-			headers: authHeaders(authToken),
+			headers: await authHeaders(authToken),
 			body: JSON.stringify({
 				participant_identity: participantIdentity,
 				can_publish: canPublish,

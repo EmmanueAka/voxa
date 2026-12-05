@@ -12,7 +12,7 @@ export interface UserSession {
 	joined_circles: string;
 }
 
-export interface LocalActivityItem{
+export interface LocalActivityItem {
 	id: string;
 	room_id: string;
 	phone_number: string;
@@ -20,34 +20,6 @@ export interface LocalActivityItem{
 	circle: string;
 	action: 'created' | 'joined' | 'ended';
 	timestamp: string;
-}
-
-export function logLocalActivity(item: LocalActivityItem): void {
-	const phone = (item.phone_number || getUserSession()?.phone_number || '').trim();
-	if (!phone) return;
-
-	getDb().runSync(
-		`INSERT OR REPLACE INTO activity_history (id, phone_number, room_id, room_title, circle, action, timestamp)
-     VALUES (?, ?, ?, ?, ?, ?, ?);`,
-		[
-			item.id,
-			phone,
-			item.room_id,
-			item.room_title,
-			item.circle || 'Morning Prayer Circle',
-			item.action,
-			item.timestamp,
-		]
-	);
-}
-
-
-export function getLocalActivity(phoneNumber?: string): LocalActivityItem[] {
-	const activePhone = (phoneNumber || getUserSession()?.phone_number || '').trim();
-	if (!activePhone) return [];
-	return getDb().getAllSync<LocalActivityItem>(
-		`SELECT * FROM activity_history ORDER BY timestamp DESC LIMIT 50;`
-	);
 }
 
 let _db: SQLite.SQLiteDatabase | null = null;
@@ -117,7 +89,33 @@ export function initDatabase(): void {
 	} catch {}
 }
 
+export function logLocalActivity(item: LocalActivityItem): void {
+	const phone = (item.phone_number || getUserSession()?.phone_number || '').trim();
+	if (!phone) return;
 
+	getDb().runSync(
+		`INSERT OR REPLACE INTO activity_history (id, phone_number, room_id, room_title, circle, action, timestamp)
+     VALUES (?, ?, ?, ?, ?, ?, ?);`,
+		[
+			item.id,
+			phone,
+			item.room_id,
+			item.room_title,
+			item.circle || 'Morning Prayer Circle',
+			item.action,
+			item.timestamp,
+		]
+	);
+}
+
+export function getLocalActivity(phoneNumber?: string): LocalActivityItem[] {
+	const activePhone = (phoneNumber || getUserSession()?.phone_number || '').trim();
+	if (!activePhone) return [];
+	return getDb().getAllSync<LocalActivityItem>(
+		`SELECT * FROM activity_history WHERE phone_number = ? ORDER BY timestamp DESC LIMIT 50;`,
+		[activePhone]
+	);
+}
 
 export function savePendingPhone(
 	phoneNumber: string,
@@ -161,15 +159,15 @@ export function getUserSession(): UserSession | null {
 				`SELECT phone_number, display_name, avatar_uri, is_verified, verification_channel, auth_token, low_bandwidth, joined_circles 
        FROM user_session WHERE id = 1;`
 			) ?? null
-	);
-	}catch(error){
-		console.warn("user_session table not ready yet:", error)
+		);
+	} catch (error) {
+		console.warn('user_session table not ready yet:', error);
 		return null;
 	}
 }
 
 export async function clearUserSession(): Promise<void> {
-	await SecureStore.deleteItemAsync('voxa_auth_token');
+	await SecureStore.deleteItemAsync('voxa_auth_token').catch(() => {});
 	getDb().runSync('DELETE FROM user_session WHERE id = 1;');
 }
 
@@ -179,12 +177,13 @@ export interface CachedPrayerRoom {
 	host: string;
 	topic: string;
 	circle: string;
-	status: 'live' | 'scheduled';
+	status: 'live' | 'scheduled' | 'ended';
 	listeners: number;
 	scheduleLabel?: string;
 	featured?: boolean;
 	hostPhone?: string;
 	isHost?: boolean;
+	createdAt?: string;
 }
 
 export function saveCachedRooms(rooms: CachedPrayerRoom[]): void {
@@ -219,7 +218,12 @@ export function getCachedRooms(): CachedPrayerRoom[] {
 		hostPhone: r.host_phone ?? '',
 		topic: r.topic,
 		circle: r.circle,
-		status: r.status === 'scheduled' ? 'scheduled' : 'live',
+		status:
+			r.status === 'scheduled'
+				? 'scheduled'
+				: r.status === 'ended'
+					? 'ended'
+					: 'live',
 		listeners: r.listeners,
 		scheduleLabel: r.schedule_label ?? undefined,
 		featured: r.featured === 1,
