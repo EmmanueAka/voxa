@@ -193,14 +193,14 @@ const SendVerification = () => {
               onPress={() => handleSendVerification("whatsapp")}
               disabled={loading}
               activeOpacity={0.85}
-              className="w-full py-3.5 px-4 bg-[#e9f7f3] border border-[#d8e5e2] rounded-full flex-row items-center justify-center gap-2.5"
+              className="w-full py-3.5 px-4 bg-[#06c644] border border-[#d8e5e2] rounded-full flex-row items-center justify-center gap-2.5"
             >
-              <Ionicons name="text" size={16} color="green" />
-              <Text className="text-[14px] font-semibold text-[#121e1c]">
+              <Ionicons name="logo-whatsapp" size={24} color="#ffffff" />
+              <Text className="text-[14px] font-semibold text-[#fff]">
                 Continue with WhatsApp
               </Text>
               <View className="bg-[#c8ead9] px-2 py-0.5 rounded-full ml-1">
-                <Text className="text-[10px] font-bold text-[#012016] uppercase tracking-wider">
+                <Text className="text-[10px] font-bold text-[#fff] uppercase tracking-wider">
                   Fast
                 </Text>
               </View>
