@@ -24,6 +24,7 @@ import {
   getUserSession,
 } from "../../db/sqlite";
 import { updateUserProfile } from "../../services/authApi";
+import {registerAndSyncPushToken} from "../../services/notifications";
 
 const DEFAULT_CIRCLES = [
   "Morning Prayer Circle",
@@ -145,6 +146,8 @@ const ProfileSetup = () => {
             },
             token
         );
+
+        await registerAndSyncPushToken(phoneNumber, token);
       }
 
       completeUserProfile(

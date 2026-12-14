@@ -1,5 +1,3 @@
-import Constants from "expo-constants";
-import * as Device from "expo-device";
 import { useFonts } from "expo-font";
 import * as Notifications from "expo-notifications";
 import { router, SplashScreen, Stack, usePathname } from "expo-router";
@@ -13,67 +11,13 @@ import {
   getUserSession,
   initDatabase,
 } from "../db/sqlite";
-import { restoreUserSession, saveUserPushToken } from "../services/authApi";
+import { restoreUserSession } from "../services/authApi";
+import { registerAndSyncPushToken } from "../services/notifications";
 import "./global.css";
 
 if (Platform.OS !== "web") {
   const { registerGlobals } = require("@livekit/react-native");
   registerGlobals();
-}
-
-// Configure how notifications appear when the app is open in foreground
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
-
-async function registerPushTokenWithServer(
-    phoneNumber: string,
-    authToken: string
-) {
-  if (!phoneNumber || !authToken || !Device.isDevice) return;
-
-  try {
-    if (Platform.OS === "android") {
-      await Notifications.setNotificationChannelAsync("prayer-rooms", {
-        name: "Prayer Rooms",
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern:[0, 255, 255, 255],
-        lightColor: "#f46b5b",
-        sound: "default",
-      });
-    }
-
-    const { status: existingStatus } =
-        await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-
-    if (existingStatus !== "granted") {
-      const { status } = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
-    }
-
-    if (finalStatus !== "granted") return;
-
-    const projectId =
-        Constants?.expoConfig?.extra?.eas?.projectId ??
-        Constants?.easConfig?.projectId;
-
-    if (!projectId) {
-      console.warn("[Push] Missing EAS projectId in app.json / app.config.js");
-      return;
-    }
-
-    const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
-    await saveUserPushToken(phoneNumber, tokenData.data, authToken);
-  } catch (err) {
-    console.warn("[Push] Token registration skipped/failed:", err);
-  }
 }
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -178,7 +122,7 @@ export default function RootLayout() {
           return;
         }
 
-        registerPushTokenWithServer(session.phone_number, storedToken);
+        registerAndSyncPushToken(session.phone_number, storedToken);
 
         try {
           const data = await restoreUserSession(

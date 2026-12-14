@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "60783260541",
+    "project_id": "voxa-43b64",
+    "storage_bucket": "voxa-43b64.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:60783260541:android:d7ad17e7f9b1ff6ff19214",
+        "android_client_info": {
+          "package_name": "com.rigida.voxaconnect"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyALsmK8rgUdmYTzYopKbelMd_vGCRcqvvk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

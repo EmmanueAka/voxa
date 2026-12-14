@@ -42,7 +42,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.rigida.voxaconnect"
+      "package": "com.rigida.voxaconnect",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "output": "single",
@@ -96,3 +97,4 @@
     }
   }
 }
+
