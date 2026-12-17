@@ -128,29 +128,41 @@ export function savePendingPhone(
 	);
 }
 
-export function markUserVerified(authToken: string): void {
-	getDb().runSync(
-		`UPDATE user_session SET is_verified = 1, auth_token = ? WHERE id = 1;`,
-		[authToken]
-	);
+export function markUserVerified(
+	authToken: string,
+	profile?: {
+		display_name?: string | null;
+		avatar_url?: string | null;
+		low_bandwidth?: boolean;
+		joined_circles?: string[];
+	}
+): void {
+	if (profile) {
+		getDb().runSync(
+			`UPDATE user_session 
+       SET is_verified = 1, 
+           auth_token = ?, 
+           display_name = COALESCE(?, display_name), 
+           avatar_uri = COALESCE(?, avatar_uri), 
+           low_bandwidth = ?, 
+           joined_circles = ? 
+       WHERE id = 1;`,
+			[
+				authToken,
+				profile.display_name ?? null,
+				profile.avatar_url ?? null,
+				profile.low_bandwidth === false ? 0 : 1,
+				JSON.stringify(profile.joined_circles ?? []),
+			]
+		);
+	} else {
+		getDb().runSync(
+			`UPDATE user_session SET is_verified = 1, auth_token = ? WHERE id = 1;`,
+			[authToken]
+		);
+	}
 }
 
-export function completeUserProfile(
-	displayName: string,
-	avatarUri?: string,
-	lowBandwidth: boolean = true,
-	circles: string[] = []
-): void {
-	getDb().runSync(
-		`UPDATE user_session SET display_name = ?, avatar_uri = ?, low_bandwidth = ?, joined_circles = ? WHERE id = 1;`,
-		[
-			displayName,
-			avatarUri ?? null,
-			lowBandwidth ? 1 : 0,
-			JSON.stringify(circles),
-		]
-	);
-}
 
 export function getUserSession(): UserSession | null {
 	try {
@@ -245,5 +257,22 @@ export function updateLowBandwidthSetting(lowBandWidth: boolean): void {
 	getDb().runSync(
 		`UPDATE user_session SET low_bandwidth = ? WHERE id = 1;`,
 		[lowBandWidth ? 1 : 0]
+	);
+}
+
+export function completeUserProfile(
+	displayName: string,
+	avatarUri?: string,
+	lowBandwidth: boolean = true,
+	circles: string[] = []
+): void {
+	getDb().runSync(
+		`UPDATE user_session SET display_name = ?, avatar_uri = ?, low_bandwidth = ?, joined_circles = ? WHERE id = 1;`,
+		[
+			displayName,
+			avatarUri ?? null,
+			lowBandwidth ? 1 : 0,
+			JSON.stringify(circles),
+		]
 	);
 }

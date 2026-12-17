@@ -240,6 +240,14 @@ function SanctuaryStageContent({
 		}, 2400);
 	}, []);
 
+	const getParticipantAvatar = (participant: any): string | null => {
+		try {
+			if(!participant?.metadata) return null;
+			return JSON.parse(participant.metadata).avatar_uri || null;
+		}catch{
+			return null;
+		}
+	};
 	useEffect(() => {
 		const timer = setInterval(() => {
 			setElapsedSeconds((prev) => prev + 1);
@@ -281,6 +289,9 @@ function SanctuaryStageContent({
 				}
 			}
 		};
+
+
+
 
 		// 2. Keep DataReceived for Hand Raises, Mute All, and Room Ended
 		const handleData = (payload: Uint8Array, participant: any) => {
@@ -621,6 +632,7 @@ function SanctuaryStageContent({
 					<View className="flex-row flex-wrap justify-around gap-y-4">
 						{stageParticipants.map((p) => {
 							const name = p.name || p.identity;
+							const avatarUrl = getParticipantAvatar(p)
 							const isMuted = !p.isMicrophoneEnabled;
 							const isMe = p.identity === localParticipant?.identity;
 							const isActualHost =
@@ -644,9 +656,14 @@ function SanctuaryStageContent({
 												: "bg-[#263449] border-white/10"
 										}`}
 									>
+										{avatarUrl ? (
+											<Image  source={{uri: avatarUrl}} className="w-full h-full" resizeMode='cover' />
+										): (
+
 										<Text className="text-[21px] font-bold text-white">
 											{name.charAt(0).toUpperCase()}
 										</Text>
+										)}
 									</View>
 									<Text
 										numberOfLines={1}
@@ -693,6 +710,7 @@ function SanctuaryStageContent({
 						<View className="flex-row flex-wrap justify-between gap-y-4 pt-1">
 							{audienceParticipants.map((member) => {
 								const name = member.name || member.identity;
+								const avatarUrl = getParticipantAvatar(participants)
 								const handRaised = raisedIdentities.includes(member.identity);
 
 								return (
@@ -702,10 +720,18 @@ function SanctuaryStageContent({
 										activeOpacity={userIsHost ? 0.75 : 1}
 										className="w-[23%] items-center"
 									>
-										<View className="relative w-14 h-14 rounded-full bg-[#1E293B] items-center justify-center mb-1.5 border border-white/10">
+										<View className="relative w-14 h-14  mb-1.5 ">
+											<View className='w-full h-full rounded-full overflow-hidden bg-[#1e293b] items-center justify-center border border-white/10'>
+												{avatarUrl ? (
+													<Image source={{ uri: avatarUrl}} className='w-full h-full' resizeMode='cover'/>
+												) : (
+
 											<Text className="text-[17px] font-bold text-white">
 												{name.charAt(0).toUpperCase()}
 											</Text>
+												)}
+
+											</View>
 
 											{handRaised && (
 												<View className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#fbbf24] items-center justify-center border-2 border-[#0d1522]">

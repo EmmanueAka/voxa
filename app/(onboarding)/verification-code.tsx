@@ -92,6 +92,7 @@ const VerificationCode = () => {
 	const completeVerification = async (data: {
 		auth_token: string;
 		display_name?: string | null;
+		avatar_url?: string | null;
 		low_bandwidth?: boolean;
 		joined_circles?: string[];
 	}) => {
@@ -100,14 +101,19 @@ const VerificationCode = () => {
 
 		try {
 			await SecureStore.setItemAsync('voxa_auth_token', data.auth_token);
-			markUserVerified(data.auth_token);
+			markUserVerified(data.auth_token, {
+				display_name: data.display_name,
+				avatar_url: data.avatar_url,
+				low_bandwidth: data.low_bandwidth,
+				joined_circles: data.joined_circles,
+			});
 
 			const existingName = (data.display_name || '').trim();
 			if (existingName.length > 0) {
 				// Returning user: restore existing profile and skip profile-setup
 				completeUserProfile(
 					existingName,
-					undefined,
+					data.avatar_url ?? undefined,
 					data.low_bandwidth ?? true,
 					data.joined_circles ?? []
 				);

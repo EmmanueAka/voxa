@@ -15,6 +15,7 @@ export interface VerifyAuthResponse {
 	verified: boolean;
 	auth_token?: string;
 	display_name?: string | null;
+	avatar_url?: string | null;
 	low_bandwidth?: boolean;
 	joined_circles?: string[];
 }
@@ -140,4 +141,36 @@ export async function saveUserPushToken(
 	}).catch(() => {});
 }
 
+export async function uploadUserAvatar(
+	localUrl: string, authToken: string
+): Promise<string> {
+	if (!localUrl.startsWith("file://")) {
+		return localUrl;
+	}
 
+	const formData = new FormData();
+	const filename = localUrl.split('/').pop() || 'avatar.jpg';
+	const match = /\.(\w+)$/.exec(filename);
+	const mimeType = match ? `image/${match[1].toLowerCase()}` : 'image/jpeg';
+
+	formData.append('file', {
+		uri: localUrl,
+		name: filename,
+		type: mimeType,
+	} as any);
+
+	const response = await fetch(`${API_BASE_URL}/users/avatar`, {
+		method: 'POST',
+		headers: {
+			Authorization: `Bearer ${authToken}`,
+		},
+		body: formData,
+	});
+	if (!response.ok) {
+		const err = await response.json().catch(() => ({}));
+		throw new Error(err.detail || 'Failed to upload avatar');
+	}
+
+	const data = await response.json();
+	return data.avatar_url;
+}

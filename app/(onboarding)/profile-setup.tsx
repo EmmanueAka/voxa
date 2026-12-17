@@ -23,7 +23,7 @@ import {
   getParsedCircles,
   getUserSession,
 } from "../../db/sqlite";
-import { updateUserProfile } from "../../services/authApi";
+import {updateUserProfile, uploadUserAvatar} from "../../services/authApi";
 import {registerAndSyncPushToken} from "../../services/notifications";
 
 const DEFAULT_CIRCLES = [
@@ -136,7 +136,12 @@ const ProfileSetup = () => {
           "";
       const phoneNumber = session?.phone_number || "";
 
+      let finalAvatarUrl = avatarUri ?? undefined;
+
       if (phoneNumber && token) {
+        if (avatarUri){
+          finalAvatarUrl = await uploadUserAvatar(avatarUri, token)
+        }
         await updateUserProfile(
             {
               phone_number: phoneNumber,
