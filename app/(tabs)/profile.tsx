@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { useCallback, useState } from "react";
+import {useCallback, useRef, useState} from "react";
 import {
 	ActivityIndicator,
 	Alert,
@@ -20,11 +20,11 @@ import {
 	CachedPrayerRoom,
 	clearUserSession,
 	getParsedCircles,
-	getUserSession,
+	getUserSession, markUserVerified,
 	updateLowBandwidthSetting,
 	UserSession,
 } from "../../db/sqlite";
-import { updateUserProfile } from "../../services/authApi";
+import { updateUserProfile, restoreUserSession } from "../../services/authApi";
 
 export default function ProfileTabScreen() {
 	const [session, setSession] = useState<UserSession | null>(null);
@@ -34,21 +34,64 @@ export default function ProfileTabScreen() {
 	const [historyModalVisible, setHistoryModalVisible] = useState(false);
 	const [syncing, setSyncing] = useState(false);
 
+	const hasSyncedRef = useRef(false);
+
 	useFocusEffect(
 		useCallback(() => {
-			const currentSession = getUserSession();
-			setSession(currentSession);
-			setCircles(getParsedCircles());
+			let active = true;
 
-			if (currentSession?.phone_number) {
+			const loadProfileAndHistory = async () => {
+				const currentSession = getUserSession();
+				if (active) {
+					setSession(currentSession);
+					setCircles(getParsedCircles());
+				}
+
+				if (!currentSession?.phone_number) return;
+
+				// Only hit the backend if avatar_uri is missing locally OR once on initial app launch
+				if (!currentSession.avatar_uri || !hasSyncedRef.current) {
+					hasSyncedRef.current = true;
+					const token =
+						(await SecureStore.getItemAsync("voxa_auth_token")) ||
+						currentSession.auth_token ||
+						"";
+					if (token) {
+						restoreUserSession(currentSession.phone_number, token)
+							.then((fresh) => {
+								if (fresh && fresh.authenticated && active) {
+									markUserVerified(token, {
+										display_name: fresh.display_name,
+										avatar_url: fresh.avatar_url,
+										low_bandwidth: fresh.low_bandwidth,
+										joined_circles: fresh.joined_circles,
+									});
+									setSession(getUserSession());
+									setCircles(getParsedCircles());
+								}
+							})
+							.catch(() => {});
+					}
+				}
+
 				setLoadingHistory(true);
 				fetchRoomHistory(currentSession.phone_number)
-					.then((history) => setPastRooms(history))
+					.then((history) => {
+						if (active) setPastRooms(history);
+					})
 					.catch(() => {})
-					.finally(() => setLoadingHistory(false));
-			}
+					.finally(() => {
+						if (active) setLoadingHistory(false);
+					});
+			};
+
+			loadProfileAndHistory();
+			return () => {
+				active = false;
+			};
 		}, [])
 	);
+
 
 	const lowBw = session?.low_bandwidth === 1;
 	const codec = getAudioCodecConfig(lowBw);

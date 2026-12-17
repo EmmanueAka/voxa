@@ -243,7 +243,7 @@ function SanctuaryStageContent({
 	const getParticipantAvatar = (participant: any): string | null => {
 		try {
 			if(!participant?.metadata) return null;
-			return JSON.parse(participant.metadata).avatar_uri || null;
+			return JSON.parse(participant.metadata).avatar_url || null;
 		}catch{
 			return null;
 		}
@@ -647,14 +647,15 @@ function SanctuaryStageContent({
 										canRevoke ? handleRevokeMic(p.identity, name) : undefined
 									}
 									activeOpacity={canRevoke ? 0.75 : 1}
-									className="w-[23%] items-center"
+									className={`${isActualHost ? "w-[28%]" : "w-[23%]"} items-center justify-end`}
 								>
-									<View
-										className={`relative w-16 h-16 rounded-full items-center justify-center mb-2 border-2 ${
-											p.isSpeaking
-												? "bg-[#f46b5b]/30 border-[#f46b5b]"
+									<View className={`relative ${isActualHost ? "w-20 h-20" : "w-16 h-16" } rounded-full overflow-hidden items-center justify-cente mb-2 border-2 ${
+										p.isSpeaking
+											? "bg-[#f46b5b]/30 border-[#f46b5b]"
+											: isActualHost
+												? "bg-[#263449] border-[#f46b5b]/60"
 												: "bg-[#263449] border-white/10"
-										}`}
+									}`}
 									>
 										{avatarUrl ? (
 											<Image  source={{uri: avatarUrl}} className="w-full h-full" resizeMode='cover' />
@@ -667,11 +668,17 @@ function SanctuaryStageContent({
 									</View>
 									<Text
 										numberOfLines={1}
-										className="text-[12px] font-bold text-white text-center"
+										className={`${
+											isActualHost ? "text-[13px]" : "text-[12px]"
+										} font-bold text-white text-center`}
 									>
 										{name}
 									</Text>
-									<Text className="text-[10px] text-[#bdc7de]">
+									<Text className={`text-[10px] ${
+										isActualHost
+											? "text-[#f46b5b] font-semibold"
+											: "text-[#bdc7de]"
+									}`}>
 										{isActualHost ? "Host" : isMuted ? "Muted" : "Speaking"}
 									</Text>
 								</TouchableOpacity>
@@ -710,7 +717,7 @@ function SanctuaryStageContent({
 						<View className="flex-row flex-wrap justify-between gap-y-4 pt-1">
 							{audienceParticipants.map((member) => {
 								const name = member.name || member.identity;
-								const avatarUrl = getParticipantAvatar(participants)
+								const avatarUrl = getParticipantAvatar(member)
 								const handRaised = raisedIdentities.includes(member.identity);
 
 								return (

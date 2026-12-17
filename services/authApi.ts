@@ -1,5 +1,7 @@
 // services/authApi.ts
 import { UpdateProfilePayload } from '../types';
+import { File } from 'expo-file-system';
+import { fetch } from 'expo/fetch';
 
 export const API_BASE_URL = 'https://voxa-backend-xg9i.onrender.com';
 
@@ -24,6 +26,7 @@ export interface RestoreSessionResponse {
 	authenticated: boolean;
 	phone_number: string;
 	display_name?: string | null;
+	avatar_url?: string | null;
 	low_bandwidth?: boolean;
 	joined_circles?: string[];
 }
@@ -141,23 +144,17 @@ export async function saveUserPushToken(
 	}).catch(() => {});
 }
 
+
 export async function uploadUserAvatar(
-	localUrl: string, authToken: string
+	localUri: string,
+	authToken: string
 ): Promise<string> {
-	if (!localUrl.startsWith("file://")) {
-		return localUrl;
+	if (localUri.startsWith('http://') || localUri.startsWith('https://')) {
+		return localUri;
 	}
 
 	const formData = new FormData();
-	const filename = localUrl.split('/').pop() || 'avatar.jpg';
-	const match = /\.(\w+)$/.exec(filename);
-	const mimeType = match ? `image/${match[1].toLowerCase()}` : 'image/jpeg';
-
-	formData.append('file', {
-		uri: localUrl,
-		name: filename,
-		type: mimeType,
-	} as any);
+	formData.append('file', new File(localUri));
 
 	const response = await fetch(`${API_BASE_URL}/users/avatar`, {
 		method: 'POST',
@@ -166,9 +163,18 @@ export async function uploadUserAvatar(
 		},
 		body: formData,
 	});
+
 	if (!response.ok) {
-		const err = await response.json().catch(() => ({}));
-		throw new Error(err.detail || 'Failed to upload avatar');
+		const rawText = await response.text().catch(() => '');
+		console.log('[AVATAR UPLOAD ERROR]', response.status, rawText);
+		let detail = `Upload failed (${response.status})`;
+		try {
+			const parsed = JSON.parse(rawText);
+			detail = parsed.detail ? JSON.stringify(parsed.detail) : detail;
+		} catch {
+			if (rawText) detail = rawText.slice(0, 140);
+		}
+		throw new Error(detail);
 	}
 
 	const data = await response.json();
